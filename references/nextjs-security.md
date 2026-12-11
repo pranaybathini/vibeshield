@@ -1,0 +1,46 @@
+# Next.js security for Supabase apps
+
+Reference for VS-KEY-001, VS-HARDEN-001, VS-AUTH-001 and VS-AUTH-002.
+
+## What runs where
+
+| Code | Runs on | Callable by anyone? |
+|---|---|---|
+| `app/**/route.ts` handlers (GET, POST, ...) | server | yes, by HTTP |
+| Server actions (`'use server'`) | server | yes, by POST with the action ID |
+| `pages/api/**` | server | yes, by HTTP |
+| Server components | server | indirectly, by rendering the page |
+| `middleware.ts` | edge/server | runs before matching requests |
+| `'use client'` components and everything they import | browser | the code is public |
+
+Server actions are public HTTP endpoints. A server action called only from an admin page is still callable by anyone who finds its ID, so it needs its own authentication and authorization.
+
+## VS-KEY-001: service-role key in the browser
+
+Next.js inlines every `NEXT_PUBLIC_*` variable into the client bundle at build time. The key reaches the browser if:
+
+- an environment variable with the service-role key has a `NEXT_PUBLIC_` name, or
+- a client component, or a module it imports, reads the key or imports the admin client, or
+- the key is hard-coded in source. Supabase service-role JWTs carry `"role":"service_role"`; new-style secret keys start with `sb_secret_`.
+
+Anon keys (`"role":"anon"`) and publishable keys (`sb_publishable_`) are safe to expose.
+
+Fix: rename to a non-public variable (`SUPABASE_SERVICE_ROLE_KEY`), rotate the key, and keep the admin client in a module that imports `server-only`.
+
+## VS-HARDEN-001: `server-only`
+
+`import 'server-only'` at the top of the admin client module makes the build fail if a client component imports it. It is defence in depth, so the finding is an improvement, not a vulnerability.
+
+## VS-AUTH-001: no authentication on a privileged path
+
+Look for route handlers and actions that use a service-role client, or change data, and never call `supabase.auth.getUser()` / `getClaims()` or an equivalent verified check on the path. Middleware counts only if its `matcher` covers the route and it rejects the request (not just redirects page navigations).
+
+A check in a client component (`if (user.role !== 'admin') return null`) hides the button; it does not protect the endpoint.
+
+## VS-AUTH-002: `getSession()` on the server
+
+`supabase.auth.getSession()` reads the session from cookies without verifying it. On the server, a forged cookie can claim to be any user. Use `getUser()` (asks the Auth server) or `getClaims()` (verifies the JWT signature) for any authorization decision. In the browser `getSession()` is fine.
+
+## Webhooks
+
+Routes that receive webhooks (Stripe, GitHub, Supabase) often run without a user session. They are safe when they verify the provider's signature before acting, for example `stripe.webhooks.constructEvent(body, signature, secret)`. The script skips routes with a recognisable signature check; confirm the check happens before any database write.
