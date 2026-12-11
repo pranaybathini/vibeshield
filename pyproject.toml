@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vibeshield"
+version = "0.1.0"
+description = "The security auditor for AI-built software. Find the vulnerabilities your coding agent missed."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Pranay Bathini" }]
+keywords = ["security", "supabase", "nextjs", "rls", "idor", "agent-skill"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Environment :: Console",
+]
+dependencies = []
+
+[project.scripts]
+vibeshield = "vibeshield.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/pranaybathini/vibeshield"
+Issues = "https://github.com/pranaybathini/vibeshield/issues"
+
+[tool.setuptools]
+package-dir = { "" = "scripts" }
+packages = ["vibeshield"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["evals/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S", "RUF"]
+ignore = [
+  "E501",  # the formatter wraps code; long user-facing strings are left intact
+  "S603",  # subprocess calls are fixed argument lists for known scanners
+  "S101",  # asserts are used for type narrowing
+  "RUF001", "RUF002", "RUF003",  # report text uses typographic characters
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["vibeshield", "tests"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+mypy_path = "scripts"
+files = ["scripts/vibeshield", "evals/run_eval.py"]
