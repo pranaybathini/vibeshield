@@ -1,8 +1,7 @@
 name: CI
 
+# Pull requests and manual runs only, to save Actions minutes.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 

@@ -1,11 +1,8 @@
 name: CodeQL
 
+# Pull requests and manual runs only, to save Actions minutes.
 on:
-  push:
-    branches: [main]
   pull_request:
-  schedule:
-    - cron: "41 4 * * 3"
   workflow_dispatch:
 
 permissions:
