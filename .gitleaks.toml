@@ -1,0 +1,12 @@
+# Gitleaks configuration: the default rules, plus an allowlist for the
+# evaluation fixtures, which contain synthetic, non-working keys on purpose
+# (for example a fake anon JWT and NEXT_PUBLIC_ variable names that
+# VibeShield must detect).
+title = "VibeShield"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic keys in evaluation fixtures"
+paths = ['''^evals/fixtures/''']
