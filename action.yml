@@ -1,0 +1,223 @@
+name: VibeShield
+description: Audit a Next.js + Supabase app for broken access control, upload the results as SARIF, and fail on new findings.
+author: Pranay Bathini
+branding:
+  icon: shield
+  color: blue
+
+# Security notes for maintainers of this file:
+# - Inputs never appear inside a `run:` script. They reach the scripts only
+#   through `env:` and are always quoted, so a crafted value cannot become shell.
+# - fail-on and upload-sarif are checked against fixed lists before use.
+# - Nothing is installed from the network: VibeShield is stdlib-only Python and
+#   runs straight from this action's own checkout (github.action_path).
+# - The scanner only reads files. It never runs the audited project's code.
+
+inputs:
+  path:
+    description: Directory to audit, relative to the repository root.
+    required: false
+    default: "."
+  fail-on:
+    description: Fail the job when a vulnerability at or above this severity is found. One of critical, high, medium, low, none.
+    required: false
+    default: high
+  baseline:
+    description: Optional baseline file (from `vibeshield baseline`). Only findings not in it count towards fail-on.
+    required: false
+    default: ""
+  verdicts:
+    description: Optional verdicts file from the second-opinion review. Rejected findings never count. Keep this file under code review.
+    required: false
+    default: ""
+  sarif-file:
+    description: Where to write the SARIF report, relative to the repository root.
+    required: false
+    default: vibeshield.sarif
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning ("true" or "false"). Private repositories need GitHub Advanced Security for this.
+    required: false
+    default: "true"
+  python-version:
+    description: Python version to run VibeShield with (3.10 or later).
+    required: false
+    default: "3.12"
+
+outputs:
+  findings:
+    description: Number of vulnerabilities reported (improvements and rejected findings excluded).
+    value: ${{ steps.scan.outputs.findings }}
+  new-findings:
+    description: Number of those vulnerabilities that are not in the baseline. Equals findings when no baseline is given.
+    value: ${{ steps.scan.outputs.new-findings }}
+  sarif-file:
+    description: Path of the SARIF report.
+    value: ${{ steps.scan.outputs.sarif-file }}
+  json-file:
+    description: Path of the JSON report.
+    value: ${{ steps.scan.outputs.json-file }}
+  markdown-file:
+    description: Path of the Markdown report.
+    value: ${{ steps.scan.outputs.markdown-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+
+    - name: Run VibeShield
+      id: scan
+      shell: bash
+      env:
+        VS_PYTHON: ${{ steps.python.outputs.python-path }}
+        VS_ACTION_PATH: ${{ github.action_path }}
+        VS_PATH: ${{ inputs.path }}
+        VS_FAIL_ON: ${{ inputs.fail-on }}
+        VS_BASELINE: ${{ inputs.baseline }}
+        VS_VERDICTS: ${{ inputs.verdicts }}
+        VS_SARIF: ${{ inputs.sarif-file }}
+        VS_UPLOAD: ${{ inputs.upload-sarif }}
+        VS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      run: |
+        set -uo pipefail
+
+        fail() { echo "::error title=VibeShield::$1"; exit 1; }
+
+        case "$VS_FAIL_ON" in
+          critical|high|medium|low|none) ;;
+          *) fail "Input fail-on must be one of: critical, high, medium, low, none." ;;
+        esac
+        case "$VS_UPLOAD" in
+          true|false) ;;
+          *) fail "Input upload-sarif must be \"true\" or \"false\"." ;;
+        esac
+        for value in "$VS_PATH" "$VS_BASELINE" "$VS_VERDICTS" "$VS_SARIF"; do
+          case "$value" in
+            *$'\n'*|*$'\r'*) fail "Path inputs must not contain line breaks." ;;
+          esac
+        done
+        [ -n "$VS_PATH" ] || fail "Input path must not be empty."
+        [ -n "$VS_SARIF" ] || fail "Input sarif-file must not be empty."
+
+        # A leading "-" would be read as an option, so anchor such paths.
+        target="$VS_PATH"
+        case "$target" in -*) target="./$target" ;; esac
+
+        out_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/vibeshield.XXXXXX")" || fail "Could not create a temporary directory."
+
+        args=(audit "$target" --format all --output "$out_dir/vibeshield")
+        if [ "$VS_FAIL_ON" != "none" ]; then args+=("--fail-on=$VS_FAIL_ON"); fi
+        if [ -n "$VS_BASELINE" ]; then args+=("--baseline=$VS_BASELINE"); fi
+        if [ -n "$VS_VERDICTS" ]; then args+=("--verdicts=$VS_VERDICTS"); fi
+
+        status=0
+        "$VS_PYTHON" -I "$VS_ACTION_PATH/scripts/vibeshield.py" "${args[@]}" || status=$?
+        if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
+          fail "VibeShield stopped with exit code $status. See the log above."
+        fi
+
+        # Collect the reports, copy the SARIF into place, count findings,
+        # write the step summary and the step outputs.
+        # Pull requests from forks get a token that cannot write security events.
+        upload="$VS_UPLOAD"
+        if [ "$upload" = "true" ] && [ "$VS_FORK_PR" = "true" ]; then
+          echo "::notice title=VibeShield::SARIF upload skipped: pull requests from forks cannot write to code scanning. The gate still applies."
+          upload=false
+        fi
+
+        "$VS_PYTHON" -I - "$out_dir" "$VS_SARIF" "$status" "$upload" <<'PY'
+        import json
+        import os
+        import shutil
+        import sys
+        from pathlib import Path
+
+        out_dir, sarif_dest, status, upload = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+
+
+        def one(suffix: str) -> Path:
+            found = sorted(p for p in out_dir.rglob(f"*{suffix}") if p.is_file())
+            if not found:
+                print(f"::error title=VibeShield::No {suffix} report was written.")
+                sys.exit(1)
+            return found[0]
+
+
+        md, js, sarif = one(".md"), one(".json"), one(".sarif")
+
+        sarif_dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(sarif, sarif_dest)
+
+        data = json.loads(js.read_text(encoding="utf-8"))
+        vulns = [f for f in data.get("findings", []) if f.get("kind") == "vulnerability"]
+        if any(f.get("baseline_state") for f in vulns):
+            new = sum(1 for f in vulns if f.get("baseline_state") == "new")
+        else:
+            new = len(vulns)
+
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            text = md.read_text(encoding="utf-8")
+            limit = 900_000  # the step summary is capped at 1 MiB
+            if len(text) > limit:
+                text = text[:limit] + "\n\n_Report truncated. The full report is in the JSON and SARIF output._\n"
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"findings={len(vulns)}\n")
+            fh.write(f"new-findings={new}\n")
+            fh.write(f"sarif-file={sarif_dest}\n")
+            fh.write(f"json-file={js}\n")
+            fh.write(f"markdown-file={md}\n")
+            fh.write(f"status={status}\n")
+            fh.write(f"upload={upload}\n")
+
+        print(f"VibeShield: {len(vulns)} vulnerabilities, {new} new. SARIF written to {sarif_dest}.")
+        PY
+
+    - name: Upload SARIF to code scanning
+      # Runs before the gate below, so results reach code scanning even when the
+      # gate fails. Skipped for pull requests from forks, whose token cannot
+      # write security events.
+      if: ${{ !cancelled() && steps.scan.outputs.upload == 'true' }}
+      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif-file }}
+        category: vibeshield
+
+    - name: Apply the fail-on gate
+      if: ${{ !cancelled() && steps.scan.outputs.status != '' }}
+      shell: bash
+      env:
+        VS_STATUS: ${{ steps.scan.outputs.status }}
+        VS_FAIL_ON: ${{ inputs.fail-on }}
+        VS_NEW: ${{ steps.scan.outputs.new-findings }}
+      run: |
+        set -uo pipefail
+        case "$VS_STATUS" in
+          0)
+            echo "VibeShield gate passed."
+            ;;
+          2)
+            case "$VS_FAIL_ON" in
+              critical|high|medium|low) level="$VS_FAIL_ON" ;;
+              *) level="the configured level" ;;
+            esac
+            case "$VS_NEW" in
+              ''|*[!0-9]*) total="" ;;
+              *) total=" (new vulnerabilities of any severity: $VS_NEW)" ;;
+            esac
+            echo "::error title=VibeShield::Found new vulnerabilities at or above $level severity$total. See the job summary and code scanning alerts."
+            exit 2
+            ;;
+          *)
+            echo "::error title=VibeShield::Unexpected scan status."
+            exit 1
+            ;;
+        esac

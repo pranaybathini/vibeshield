@@ -60,3 +60,36 @@ jobs:
           python-version: "3.13"
       - name: Check committed evaluation results are current
         run: python -I evals/run_eval.py --check
+      - name: Check committed benchmark results are current
+        run: python -I benchmark/run.py --check
+
+  action:
+    name: GitHub Action (dogfood)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit a vulnerable fixture without failing
+        id: vulnerable
+        uses: ./
+        with:
+          path: evals/fixtures/v03-idor-cross-file
+          verdicts: examples/verdicts.example.json
+          fail-on: none
+          upload-sarif: "false"
+          sarif-file: vulnerable.sarif
+      - name: Expect one confirmed finding
+        env:
+          FINDINGS: ${{ steps.vulnerable.outputs.findings }}
+        run: |
+          test "$FINDINGS" = "1"
+          python3 -c "import json; d = json.load(open('vulnerable.sarif')); assert d['runs'][0]['results'], 'empty SARIF'"
+      - name: Audit a secure fixture with the gate on
+        uses: ./
+        with:
+          path: evals/fixtures/s10-rls-backed-route
+          fail-on: high
+          upload-sarif: "false"
+          sarif-file: secure.sarif

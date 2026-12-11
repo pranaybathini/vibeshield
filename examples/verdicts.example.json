@@ -1,0 +1,36 @@
+{
+  "verdicts": [
+    {
+      "fingerprint": "dd578052d00808b33401",
+      "verdict": "confirmed",
+      "reason": "Any signed-in user can read another guest's booking, passport number included. The route only checks that a user exists, then getBooking() fetches by the ID from the URL with the service-role client, so the owner-only RLS policy on bookings never applies and nothing compares booking.user_id with user.id.",
+      "trace": [
+        "app/api/bookings/[id]/route.ts:9 getUser() establishes a caller but its id is never used afterwards",
+        "app/api/bookings/[id]/route.ts:14 id comes straight from the URL params",
+        "app/api/bookings/[id]/route.ts:15 getBooking(id) is called with the request value",
+        "lib/bookings.ts:5 createAdminClient() returns the service-role client, which bypasses RLS",
+        "lib/bookings.ts:9 the only filter is .eq('id', bookingId); there is no user_id filter",
+        "app/api/bookings/[id]/route.ts:19 the whole row is returned to the caller"
+      ]
+    },
+    {
+      "fingerprint": "0a1b2c3d4e5f60718293",
+      "verdict": "rejected",
+      "reason": "Blocked by an ownership check after the fetch: the handler returns 404 unless invoice.owner_id equals the id from getUser(), so another user's ID gets nothing back.",
+      "trace": [
+        "app/api/invoices/[id]/route.ts:8 user comes from supabase.auth.getUser() and the handler returns 401 when it is missing",
+        "app/api/invoices/[id]/route.ts:14 the invoice is fetched by the ID from the URL with the service-role client",
+        "app/api/invoices/[id]/route.ts:15 if (!invoice || invoice.owner_id !== user.id) returns 404 before any data is sent"
+      ]
+    },
+    {
+      "fingerprint": "9f8e7d6c5b4a39281706",
+      "verdict": "needs_validation",
+      "reason": "The service-role query filters by org_id from the request body. requireMember(orgId) is called first, but it is imported from a package outside this repository, so whether it rejects non-members could not be checked.",
+      "trace": [
+        "app/actions/projects.ts:12 orgId is read from formData",
+        "app/actions/projects.ts:14 await requireMember(orgId), implementation not in the repository"
+      ]
+    }
+  ]
+}

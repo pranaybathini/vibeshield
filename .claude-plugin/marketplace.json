@@ -1,0 +1,15 @@
+{
+  "name": "vibeshield",
+  "description": "VibeShield: a security auditor skill for AI-built Next.js + Supabase apps.",
+  "owner": {
+    "name": "Pranay Bathini"
+  },
+  "plugins": [
+    {
+      "name": "vibeshield",
+      "source": "./",
+      "description": "Security auditor for AI-built Next.js + Supabase apps: finds broken access control and has the agent verify each finding against the code.",
+      "version": "0.1.0"
+    }
+  ]
+}

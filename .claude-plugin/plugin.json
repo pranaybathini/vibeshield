@@ -1,0 +1,22 @@
+{
+  "name": "vibeshield",
+  "displayName": "VibeShield",
+  "version": "0.1.0",
+  "description": "Security auditor for AI-built Next.js + Supabase apps: finds missing Row Level Security, IDOR, cross-tenant access, privilege escalation, leaked service-role keys, open storage and unguarded SECURITY DEFINER functions, then has the agent verify each finding against the code.",
+  "author": {
+    "name": "Pranay Bathini"
+  },
+  "homepage": "https://github.com/pranaybathini/vibeshield",
+  "repository": "https://github.com/pranaybathini/vibeshield",
+  "license": "Apache-2.0",
+  "keywords": [
+    "security",
+    "audit",
+    "supabase",
+    "nextjs",
+    "rls",
+    "idor",
+    "access-control",
+    "agent-skill"
+  ]
+}
