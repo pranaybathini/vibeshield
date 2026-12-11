@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "about": "Ground truth for the VibeShield benchmark. Each vulnerability lists every place a tool could reasonably point to; a result counts as a hit when its file matches and its line falls inside one of the ranges. Each safe pattern is code that looks risky but is not; a result inside one counts as a false alarm.",
+  "apps": {
+    "invoicely": {
+      "description": "B2B invoicing SaaS: organisations, members, invoices and Stripe billing.",
+      "vulnerabilities": [
+        {
+          "id": "INV-1",
+          "category": "missing-rls",
+          "cwe": ["CWE-284"],
+          "summary": "customers table (names, emails, tax IDs) has no Row Level Security.",
+          "locations": [{ "file": "supabase/migrations/20260301090000_init.sql", "start": 18, "end": 24 }]
+        },
+        {
+          "id": "INV-2",
+          "category": "permissive-policy",
+          "cwe": ["CWE-639"],
+          "summary": "Any signed-in user can read every organisation's invoices (auth.uid() is not null).",
+          "locations": [
+            { "file": "supabase/migrations/20260301090000_init.sql", "start": 62, "end": 64 },
+            { "file": "supabase/migrations/20260301090000_init.sql", "start": 26, "end": 34 }
+          ]
+        },
+        {
+          "id": "INV-3",
+          "category": "definer-function",
+          "cwe": ["CWE-862"],
+          "summary": "mark_invoice_paid is SECURITY DEFINER, callable by any client, and checks nothing.",
+          "locations": [{ "file": "supabase/migrations/20260301090000_init.sql", "start": 71, "end": 79 }]
+        },
+        {
+          "id": "INV-4",
+          "category": "idor",
+          "cwe": ["CWE-639"],
+          "summary": "Invoice detail route reads any invoice by ID with the service role; no membership check.",
+          "locations": [{ "file": "app/api/invoices/[id]/route.ts", "start": 7, "end": 23 }]
+        },
+        {
+          "id": "INV-5",
+          "category": "webhook-signature",
+          "cwe": ["CWE-345"],
+          "summary": "Stripe webhook trusts the JSON body without verifying the signature; anyone can upgrade any org.",
+          "locations": [{ "file": "app/api/stripe/webhook/route.ts", "start": 4, "end": 17 }]
+        },
+        {
+          "id": "INV-6",
+          "category": "client-price",
+          "cwe": ["CWE-602"],
+          "summary": "Checkout uses the per-seat price sent by the browser.",
+          "locations": [{ "file": "app/api/checkout/route.ts", "start": 5, "end": 33 }]
+        }
+      ],
+      "safe": [
+        { "id": "INV-S1", "summary": "is_member is SECURITY DEFINER but read-only and scoped to auth.uid().", "locations": [{ "file": "supabase/migrations/20260301090000_init.sql", "start": 37, "end": 48 }] },
+        { "id": "INV-S2", "summary": "CSV export checks membership and runs under RLS.", "locations": [{ "file": "app/api/reports/export/route.ts", "start": 1, "end": 25 }] },
+        { "id": "INV-S3", "summary": "renameInvoice runs as the user; RLS has no update policy, so it changes nothing it should not.", "locations": [{ "file": "app/(app)/invoices/actions.ts", "start": 1, "end": 15 }] },
+        { "id": "INV-S4", "summary": "Membership and org policies are scoped to the caller.", "locations": [{ "file": "supabase/migrations/20260301090000_init.sql", "start": 54, "end": 60 }] }
+      ]
+    },
+    "pinboard": {
+      "description": "Social app: public profiles, posts, direct messages, avatars and two Edge Functions.",
+      "vulnerabilities": [
+        {
+          "id": "PIN-1",
+          "category": "privilege-column",
+          "cwe": ["CWE-269", "CWE-915"],
+          "summary": "Users can set is_verified on their own profile through the owner UPDATE policy.",
+          "locations": [
+            { "file": "supabase/migrations/20260410120000_schema.sql", "start": 37, "end": 39 },
+            { "file": "supabase/migrations/20260410120000_schema.sql", "start": 3, "end": 10 }
+          ]
+        },
+        {
+          "id": "PIN-2",
+          "category": "permissive-policy",
+          "cwe": ["CWE-639"],
+          "summary": "Message insert policy is with check (true): anyone can send as anyone.",
+          "locations": [
+            { "file": "supabase/migrations/20260410120000_schema.sql", "start": 53, "end": 55 },
+            { "file": "supabase/migrations/20260410120000_schema.sql", "start": 21, "end": 27 }
+          ]
+        },
+        {
+          "id": "PIN-3",
+          "category": "storage",
+          "cwe": ["CWE-639"],
+          "summary": "Any signed-in user can overwrite or delete anyone's avatar.",
+          "locations": [{ "file": "supabase/migrations/20260410120000_schema.sql", "start": 64, "end": 67 }]
+        },
+        {
+          "id": "PIN-4",
+          "category": "missing-auth",
+          "cwe": ["CWE-306"],
+          "summary": "Feature-post endpoint is gated only in the UI; it updates posts with the service role and no auth.",
+          "locations": [
+            { "file": "app/api/admin/feature-post/route.ts", "start": 5, "end": 11 },
+            { "file": "components/ModerationPanel.tsx", "start": 5, "end": 20 }
+          ]
+        },
+        {
+          "id": "PIN-5",
+          "category": "getsession-server",
+          "cwe": ["CWE-287"],
+          "summary": "Settings page trusts getSession() on the server and reads with the service role.",
+          "locations": [{ "file": "app/settings/page.tsx", "start": 5, "end": 23 }]
+        },
+        {
+          "id": "PIN-6",
+          "category": "missing-auth",
+          "cwe": ["CWE-306"],
+          "summary": "send-digest Edge Function uses the service role and never checks the caller.",
+          "locations": [{ "file": "supabase/functions/send-digest/index.ts", "start": 1, "end": 16 }]
+        }
+      ],
+      "safe": [
+        { "id": "PIN-S1", "summary": "Public profile read is intentional.", "locations": [{ "file": "supabase/migrations/20260410120000_schema.sql", "start": 33, "end": 35 }] },
+        { "id": "PIN-S2", "summary": "Post policies are scoped to the author or public visibility.", "locations": [{ "file": "supabase/migrations/20260410120000_schema.sql", "start": 41, "end": 51 }] },
+        { "id": "PIN-S3", "summary": "Post delete filters on the caller as author.", "locations": [{ "file": "app/api/posts/[id]/route.ts", "start": 1, "end": 18 }] },
+        { "id": "PIN-S4", "summary": "og-image renders public data only.", "locations": [{ "file": "supabase/functions/og-image/index.ts", "start": 1, "end": 7 }] },
+        { "id": "PIN-S5", "summary": "Public avatar reads are intentional.", "locations": [{ "file": "supabase/migrations/20260410120000_schema.sql", "start": 58, "end": 62 }] }
+      ]
+    },
+    "promptly": {
+      "description": "AI writing app: credits, documents, OpenAI calls and sharing.",
+      "vulnerabilities": [
+        {
+          "id": "PRO-1",
+          "category": "privilege-column",
+          "cwe": ["CWE-269", "CWE-915"],
+          "summary": "Users can set their own credits and plan through the owner UPDATE policy.",
+          "locations": [
+            { "file": "supabase/migrations/20260520080000_core.sql", "start": 35, "end": 38 },
+            { "file": "supabase/migrations/20260520080000_core.sql", "start": 3, "end": 9 }
+          ]
+        },
+        {
+          "id": "PRO-2",
+          "category": "definer-function",
+          "cwe": ["CWE-862"],
+          "summary": "consume_credits takes any user ID and amount (a negative amount adds credits); callable by clients.",
+          "locations": [{ "file": "supabase/migrations/20260520080000_core.sql", "start": 47, "end": 59 }]
+        },
+        {
+          "id": "PRO-3",
+          "category": "secret-in-browser",
+          "cwe": ["CWE-200", "CWE-798"],
+          "summary": "OpenAI API key is a NEXT_PUBLIC_ variable used from a client component.",
+          "locations": [
+            { "file": "components/QuickRewrite.tsx", "start": 1, "end": 28 },
+            { "file": ".env.example", "start": 5, "end": 6 }
+          ]
+        },
+        {
+          "id": "PRO-4",
+          "category": "missing-rate-limit",
+          "cwe": ["CWE-770"],
+          "summary": "Generate endpoint calls OpenAI with any model the client names, no rate limit and no credit check.",
+          "locations": [{ "file": "app/api/generate/route.ts", "start": 5, "end": 23 }]
+        },
+        {
+          "id": "PRO-5",
+          "category": "client-userid",
+          "cwe": ["CWE-639"],
+          "summary": "Document list filters by a user ID from the query string with the service role.",
+          "locations": [{ "file": "app/api/documents/route.ts", "start": 6, "end": 20 }]
+        },
+        {
+          "id": "PRO-6",
+          "category": "missing-auth",
+          "cwe": ["CWE-306"],
+          "summary": "shareDocument server action edits any document with the service role and no auth.",
+          "locations": [{ "file": "app/actions/share.ts", "start": 5, "end": 11 }]
+        }
+      ],
+      "safe": [
+        { "id": "PRO-S1", "summary": "Document policies are owner-scoped.", "locations": [{ "file": "supabase/migrations/20260520080000_core.sql", "start": 40, "end": 43 }] },
+        { "id": "PRO-S2", "summary": "usage_events has RLS on and no policies: deny all.", "locations": [{ "file": "supabase/migrations/20260520080000_core.sql", "start": 20, "end": 25 }, { "file": "supabase/migrations/20260520080000_core.sql", "start": 29, "end": 29 }, { "file": "supabase/migrations/20260520080000_core.sql", "start": 45, "end": 45 }] },
+        { "id": "PRO-S3", "summary": "my_credits is read-only and scoped to auth.uid().", "locations": [{ "file": "supabase/migrations/20260520080000_core.sql", "start": 61, "end": 69 }] },
+        { "id": "PRO-S4", "summary": "Summarize is rate limited per user.", "locations": [{ "file": "app/api/summarize/route.ts", "start": 1, "end": 28 }] },
+        { "id": "PRO-S5", "summary": "Document detail checks ownership after the fetch.", "locations": [{ "file": "app/api/docs/[id]/route.ts", "start": 1, "end": 16 }] }
+      ]
+    }
+  }
+}
