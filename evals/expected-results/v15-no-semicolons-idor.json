@@ -1,0 +1,11 @@
+{
+  "fixture": "v15-no-semicolons-idor",
+  "vulnerable": true,
+  "description": "Semicolon-free route: an awaited route param selects a note through the service-role client with no ownership check.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-001",
+      "file": "app/api/notes/[id]/route.ts"
+    }
+  ]
+}

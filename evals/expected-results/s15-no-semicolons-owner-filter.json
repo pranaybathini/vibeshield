@@ -1,0 +1,6 @@
+{
+  "fixture": "s15-no-semicolons-owner-filter",
+  "vulnerable": false,
+  "description": "Semicolon-free route whose service-role query is also filtered by the caller's own user id.",
+  "expected": []
+}

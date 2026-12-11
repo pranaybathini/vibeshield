@@ -20,6 +20,7 @@ _RLS_RE = re.compile(
     re.I,
 )
 _POLICY_RE = re.compile(rf'create\s+policy\s+("[^"]+"|\w+)\s+on\s+(?:{_IDENT}\.)?{_IDENT}(.*?);', re.I | re.S)
+_DROP_POLICY_RE = re.compile(rf'drop\s+policy\s+(?:if\s+exists\s+)?("[^"]+"|\w+)\s+on\s+(?:{_IDENT}\.)?{_IDENT}', re.I)
 _FUNC_RE = re.compile(rf"create\s+(?:or\s+replace\s+)?function\s+(?:{_IDENT}\.)?{_IDENT}\s*\(", re.I)
 _DOLLAR_RE = re.compile(r"\$(\w*)\$")
 _REVOKE_RE = re.compile(
@@ -239,7 +240,15 @@ def _clause(body: str, keyword: str) -> str | None:
 
 
 def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
-    raw = path.read_text(encoding="utf-8", errors="replace")
+    parse_sql_text(model, path.read_text(encoding="utf-8", errors="replace"), rel)
+
+
+def parse_sql_text(model: SqlModel, raw: str, rel: str) -> None:
+    """Add the statements in ``raw`` (the text of the file ``rel``) to ``model``.
+
+    Files must be parsed in the order they are applied: a later statement can
+    drop a policy or revoke a grant made by an earlier file.
+    """
     text = strip_sql(raw)
     lines = LineIndex(raw)
     model.files.append(rel)
@@ -269,6 +278,8 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
         else:
             model.tables[key] = Table(key.split(".")[0], key.split(".")[1], rel, lines.line_of(m.start()), [], True)
 
+    # Offsets of the policies created in this file, so a DROP POLICY only removes earlier ones.
+    created_here: dict[int, int] = {}
     for m in _POLICY_RE.finditer(text):
         body = m.group(4)
         cmd_match = re.search(r"\bfor\s+(all|select|insert|update|delete)\b", body, re.I)
@@ -290,6 +301,20 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
                 permissive=not re.search(r"\bas\s+restrictive\b", body, re.I),
             )
         )
+        created_here[id(model.policies[-1])] = m.start()
+
+    for m in _DROP_POLICY_RE.finditer(text):
+        drop_name, quoted = _unquote(m.group(1)), m.group(1).startswith('"')
+        drop_on = ((m.group(2) or "public").lower(), m.group(3).lower())
+        model.policies[:] = [
+            p
+            for p in model.policies
+            if not (
+                (p.schema, p.table) == drop_on
+                and (p.name == drop_name or (not quoted and p.name.lower() == drop_name.lower()))
+                and created_here.get(id(p), -1) < m.start()
+            )
+        ]
 
     for m in _FUNC_RE.finditer(text):
         args_end = match_bracket(text, m.end() - 1)
@@ -319,15 +344,18 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
             line=lines.line_of(m.start()),
         )
 
+    # A revoke cancels grants made by earlier files. Grants in this same file are
+    # applied after its revokes, the usual "revoke from public; grant to x" shape.
     for m in _REVOKE_RE.finditer(text):
-        revoke_roles = {r.strip().lower() for r in m.group(3).split(",")}
+        revoke_roles = {r.strip().strip('"').lower() for r in m.group(3).split(",")}
         if m.group(2):
             func = model.functions.get(m.group(2).lower())
-            if func:
-                func.revoked_from |= revoke_roles
+            targets = [func] if func else []
         else:
-            for func in model.functions.values():
-                func.revoked_from |= revoke_roles
+            targets = list(model.functions.values())
+        for func in targets:
+            func.revoked_from |= revoke_roles
+            func.granted_to -= revoke_roles
 
     for m in _GRANT_EXEC_RE.finditer(text):
         func = model.functions.get(m.group(2).lower())

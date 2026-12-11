@@ -239,5 +239,121 @@ RULES: dict[str, Rule] = {
             "Import the module from a 'use client' file and confirm the build fails.",
             ("CWE-200", "https://nextjs.org/docs/app/getting-started/server-and-client-components"),
         ),
+        Rule(
+            "VS-PAY-001",
+            "Payment webhook accepted without signature verification",
+            "payments",
+            "high",
+            "The webhook endpoint parses the event from the request body and acts on it (marks "
+            "an order paid, upgrades a plan, grants credits) without verifying the provider's "
+            "signature. Reading the `stripe-signature` header is not verification; only "
+            "`stripe.webhooks.constructEvent()` (or the provider's equivalent, or an HMAC "
+            "compared with `crypto.timingSafeEqual`) proves the event came from the provider.",
+            "An attacker POSTs a hand-written `checkout.session.completed` or `invoice.paid` "
+            "event naming their own customer or user ID to the webhook URL, which is public and "
+            "often guessable (/api/webhooks/stripe). The handler trusts it and unlocks the paid "
+            "feature without any payment.",
+            "Free access to paid plans, credits or goods; forged refunds or cancellations "
+            "against other customers; corrupted billing records.",
+            "Read the raw body with `await request.text()` and pass it, the `stripe-signature` "
+            "header and the endpoint secret (`STRIPE_WEBHOOK_SECRET`) to "
+            "`stripe.webhooks.constructEvent()`; return 400 when it throws. For Svix or Standard "
+            "Webhooks providers call `new Webhook(secret).verify(body, headers)`. Act only on "
+            "the verified event, and re-read amounts and status from the provider's API when "
+            "they matter.",
+            "POST a fabricated event without a signature header (or with a wrong one) to the "
+            "endpoint and confirm it returns 400 and changes nothing; replay a real event with "
+            "`stripe trigger` and confirm it is accepted.",
+            (
+                "CWE-345",
+                "CWE-347",
+                "https://docs.stripe.com/webhooks#verify-events",
+                "https://www.standardwebhooks.com/",
+            ),
+        ),
+        Rule(
+            "VS-PAY-002",
+            "Payment amount taken from the client",
+            "payments",
+            "high",
+            "The server creates a Stripe charge (Checkout Session, PaymentIntent, Price or "
+            "invoice item) with `unit_amount`, `amount` or `price_data` built from values the "
+            "request supplies. Anything in the request body, form data, query string or server "
+            "action arguments is chosen by the caller, so the caller sets the price.",
+            "An attacker edits the request in the browser's network tools (or calls the server "
+            "action directly) and sends `unit_amount: 1` for an expensive item. Stripe charges "
+            "one cent and the order is fulfilled as paid.",
+            "Goods, credits or subscriptions bought at any price the attacker picks, including "
+            "the provider's minimum charge.",
+            "Accept only identifiers and quantities from the client. Look the price up on the "
+            "server: pass a Stripe `price` ID from a server-side map or read the amount from "
+            "your database (`select price_cents from products where id = ...`). Validate "
+            "quantities against sensible bounds.",
+            "Send the checkout request with a changed amount (for example 1) and confirm the "
+            "created Checkout Session or PaymentIntent still shows the catalogue price.",
+            (
+                "CWE-602",
+                "CWE-472",
+                "https://docs.stripe.com/api/checkout/sessions/create",
+                "https://docs.stripe.com/products-prices/how-products-and-prices-work",
+            ),
+        ),
+        Rule(
+            "VS-KEY-002",
+            "Third-party secret exposed to the browser",
+            "secrets",
+            "high",
+            "A secret API key for a paid or privileged service (an AI model provider, Stripe, "
+            "an email or SMS service) is given a public prefix (NEXT_PUBLIC_, VITE_, "
+            "EXPO_PUBLIC_, PUBLIC_, REACT_APP_), hardcoded in code that ships to the browser, or "
+            "used from a browser SDK with `dangerouslyAllowBrowser: true`. Bundlers inline "
+            "public variables into the JavaScript every visitor downloads.",
+            "An attacker opens the site, searches the JavaScript bundle for the key and uses it "
+            "from their own machine: running model calls on your bill, sending email or SMS "
+            "from your account, or, with a Stripe secret key, issuing refunds and reading "
+            "customer data.",
+            "Direct financial loss and account abuse on the provider; with a live payment key, "
+            "full control of the payment account. The provider may suspend the account.",
+            "Rotate the key at the provider now. Rename the variable without the public prefix "
+            "(for example `OPENAI_API_KEY`), read it only in server code (route handlers, "
+            "server actions, a module with `import 'server-only'`), and have the browser call "
+            "that server endpoint. In the browser use only keys meant to be public, such as "
+            "Stripe's publishable key (pk_...).",
+            "Run `next build` (or the framework's build) and search the client output (for "
+            "example `.next/static`) for the key's prefix; it must not appear.",
+            (
+                "CWE-798",
+                "CWE-200",
+                "https://nextjs.org/docs/app/guides/environment-variables",
+                "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+                "https://docs.stripe.com/keys-best-practices",
+            ),
+        ),
+        Rule(
+            "VS-RATE-001",
+            "Costly endpoint without rate limiting",
+            "abuse",
+            "medium",
+            "The server entry point calls a metered service on every request (an AI model, or "
+            "an email or SMS provider) and nothing on the traced path or in middleware limits "
+            "how often one caller may do so, and no credits or quota check runs first.",
+            "An attacker scripts thousands of requests to the endpoint. Each one runs a model "
+            "call or sends a message billed to you; an email or SMS endpoint can also be used "
+            "to spam or pump premium-rate numbers from your verified sender.",
+            "Unbounded provider bills, exhausted quotas that take the feature down for real "
+            "users, and sender reputation damage or account suspension.",
+            "Add a per-user (or per-IP for anonymous routes) limiter before the costly call, "
+            "for example `@upstash/ratelimit` with a sliding window, and return 429 when it "
+            "trips. For paid features, check and decrement a credits balance on the server "
+            "first. Set spending limits at the provider as a backstop.",
+            "Send 50 rapid requests to the endpoint and confirm later ones receive 429 without "
+            "reaching the provider (check the provider's usage dashboard).",
+            (
+                "CWE-770",
+                "CWE-799",
+                "OWASP API Security Top 10 API4:2023 Unrestricted Resource Consumption",
+                "https://upstash.com/docs/redis/sdks/ratelimit-ts/overview",
+            ),
+        ),
     )
 }

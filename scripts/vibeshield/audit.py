@@ -13,6 +13,7 @@ from vibeshield import checks
 from vibeshield.flow import Flow, Tracer
 from vibeshield.jsmodel import JS_EXTENSIONS, Project, load_project
 from vibeshield.model import Coverage, Finding, assign_ids
+from vibeshield.review import fingerprint_findings
 from vibeshield.scanners import SCANNERS, deduplicate, run_scanner
 from vibeshield.sqlmodel import SqlModel, load_sql
 
@@ -97,6 +98,8 @@ class AuditResult:
     sql: SqlModel
     project: Project
     flows: list[Flow]
+    # Findings a second-opinion verdict rejected; kept for the report, never counted.
+    rejected: list[Finding] = field(default_factory=list)
 
 
 def run_audit(root: Path, scanners: list[str] | None = None) -> AuditResult:
@@ -131,6 +134,10 @@ def run_audit(root: Path, scanners: list[str] | None = None) -> AuditResult:
     findings += flow_findings
     findings += checks.check_get_session(project)
     findings += checks.check_server_only(project, tracer)
+    findings += checks.check_payment_webhooks(project, flows)
+    findings += checks.check_client_amounts(project, flows)
+    findings += checks.check_third_party_keys(project, inv.env_files)
+    findings += checks.check_rate_limits(project, flows)
     coverage.entry_points = len(flows)
 
     external: list[Finding] = []
@@ -145,8 +152,9 @@ def run_audit(root: Path, scanners: list[str] | None = None) -> AuditResult:
     if not scanners:
         coverage.notes.append("External scanners were not run (--scanners none).")
 
-    merged = deduplicate(findings, external)
-    return AuditResult(root, assign_ids(merged), coverage, inv, sql, project, flows)
+    merged = assign_ids(deduplicate(findings, external))
+    fingerprint_findings(root, merged)
+    return AuditResult(root, merged, coverage, inv, sql, project, flows)
 
 
 def inventory_dict(result: AuditResult) -> dict[str, Any]:

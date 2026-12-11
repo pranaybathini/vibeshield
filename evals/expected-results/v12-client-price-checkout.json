@@ -1,0 +1,11 @@
+{
+  "fixture": "v12-client-price-checkout",
+  "vulnerable": true,
+  "description": "Checkout builds Stripe line items with unit_amount taken from the cart the browser posts.",
+  "expected": [
+    {
+      "rule_id": "VS-PAY-002",
+      "file": "app/api/checkout/route.ts"
+    }
+  ]
+}

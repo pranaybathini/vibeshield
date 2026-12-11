@@ -1,0 +1,13 @@
+{
+  "name": "v14-ai-route-no-ratelimit",
+  "private": true,
+  "scripts": {
+    "dev": "next dev"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "@ai-sdk/openai": "^2.0.0",
+    "ai": "^5.0.0"
+  }
+}

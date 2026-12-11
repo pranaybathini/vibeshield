@@ -1,0 +1,6 @@
+{
+  "fixture": "s13-publishable-key-only",
+  "vulnerable": false,
+  "description": "Only the Stripe publishable key is public; the OpenAI key is server-only and the AI route checks credits first.",
+  "expected": []
+}

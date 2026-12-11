@@ -1,0 +1,6 @@
+{
+  "fixture": "s14-rate-limited-ai-route",
+  "vulnerable": false,
+  "description": "The AI route is limited with @upstash/ratelimit and the contact-form email route is limited in middleware.",
+  "expected": []
+}

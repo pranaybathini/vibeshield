@@ -115,6 +115,47 @@ def match_bracket(text: str, start: int, open_ch: str = "(", close_ch: str = ")"
     return -1
 
 
+_CONTINUES_BEFORE = tuple("=([{,+-*/%&|?:<>!.")
+_CONTINUES_AFTER = tuple(".?:+*/%&|,=")
+
+
+def statement_end(text: str, start: int) -> int:
+    """Index just past the statement that starts at ``start``.
+
+    Works with and without semicolons: a newline ends the statement unless it
+    sits inside brackets, the line ends with an operator, or the next line
+    continues it (``.from(...)`` chains, ternaries, ``&&``). Expects text from
+    ``strip_js`` so brackets inside strings are already neutralised.
+    """
+    depth = 0
+    i, n = start, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                return i
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            return i
+        elif ch == "\n" and depth == 0:
+            before = text[start:i].rstrip()
+            after = text[i:].lstrip()
+            if before and (before.endswith(_CONTINUES_BEFORE) or before.endswith("=>")):
+                i += 1
+                continue
+            if after.startswith(_CONTINUES_AFTER) and not after.startswith(("=>", "==")):
+                i += 1
+                continue
+            if after.startswith("=") and not after.startswith("=="):
+                i += 1
+                continue
+            return i
+        i += 1
+    return n
+
+
 def split_top_level(text: str, sep: str = ",") -> list[str]:
     """Split on ``sep`` where it is not nested inside brackets."""
     parts: list[str] = []

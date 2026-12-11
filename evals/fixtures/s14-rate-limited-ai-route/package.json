@@ -1,0 +1,16 @@
+{
+  "name": "s14-rate-limited-ai-route",
+  "private": true,
+  "scripts": {
+    "dev": "next dev"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "@ai-sdk/openai": "^2.0.0",
+    "@upstash/ratelimit": "^2.0.6",
+    "@upstash/redis": "^1.35.0",
+    "ai": "^5.0.0",
+    "resend": "^6.0.0"
+  }
+}

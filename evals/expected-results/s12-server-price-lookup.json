@@ -1,0 +1,6 @@
+{
+  "fixture": "s12-server-price-lookup",
+  "vulnerable": false,
+  "description": "Checkout reads the price from the database by product ID; a subscription action maps a plan name to a server-side Price ID.",
+  "expected": []
+}

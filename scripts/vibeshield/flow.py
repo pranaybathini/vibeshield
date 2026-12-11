@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from vibeshield.jsmodel import FunctionDef, Project, SourceFile
 from vibeshield.sqlmodel import OWNER_COLUMNS, TENANT_COLUMNS
-from vibeshield.textutil import split_top_level
+from vibeshield.textutil import split_top_level, statement_end
 
 SERVICE_KEY_RE = re.compile(r"SERVICE_ROLE|service_role|serviceRole|SUPABASE_SECRET_KEY|sb_secret_")
 CLIENT_FACTORY_RE = re.compile(r"\bcreate(?:Server|Browser)?Client\s*\(")
@@ -38,7 +38,25 @@ SOURCE_RE = re.compile(
     r"searchParams|\.json\s*\(\s*\)|formData|\.formData\s*\(|req(?:uest)?\.query|"
     r"req(?:uest)?\.body|\bparams\b|\.nextUrl|req(?:uest)?\.url\b"
 )
-_ASSIGN_RE = re.compile(r"(?:const|let|var)\s+(\{[^=;]*?\}|\[[^=;]*?\]|\w+)\s*(?::\s*[^=;]+?)?=(?!=|>)\s*([^;]+)")
+_ASSIGN_HEAD_RE = re.compile(r"(?:const|let|var)\s+(\{[^=;]*?\}|\[[^=;]*?\]|\w+)\s*(?::\s*[^=;]+?)?=(?!=|>)\s*")
+
+
+@dataclass(frozen=True)
+class Assignment:
+    start: int
+    lhs: str
+    rhs: str
+
+
+def iter_assignments(body: str) -> list[Assignment]:
+    """Variable declarations in ``body``, with or without trailing semicolons."""
+    found: list[Assignment] = []
+    for m in _ASSIGN_HEAD_RE.finditer(body):
+        end = statement_end(body, m.end())
+        found.append(Assignment(m.start(), m.group(1), body[m.end() : end]))
+    return found
+
+
 _QUERY_RE = re.compile(r"\b(\w+)\s*(\(\s*\))?\s*\)?\s*\.from\(\s*['\"](\w+)['\"]\s*\)")
 _FILTER_RE = re.compile(r"\.(eq|in|match|filter|contains)\(\s*['\"](\w+)['\"]\s*,\s*([^)]*)\)")
 _CALL_RE = re.compile(r"(?<![.\w])(\w+)\s*\(")
@@ -110,10 +128,22 @@ class Flow:
     role_checks: list[tuple[str, int, str]] = field(default_factory=list)
     signature_checks: list[tuple[str, int]] = field(default_factory=list)
     trail: list[tuple[str, int, str]] = field(default_factory=list)
+    # Every function walked on the path, in walk order.
+    functions: list[FunctionDef] = field(default_factory=list)
+    # Request-controlled variable names per walked function (keyed by FunctionDef.key).
+    tainted_by_function: dict[str, set[str]] = field(default_factory=dict)
 
     @property
     def authenticated(self) -> bool:
         return bool(self.verified_auth or self.session_auth)
+
+    @property
+    def tainted_vars(self) -> set[str]:
+        """Every variable name that carried request input in any walked function."""
+        names: set[str] = set()
+        for found in self.tainted_by_function.values():
+            names |= found
+        return names
 
 
 class Tracer:
@@ -190,6 +220,9 @@ class Tracer:
 
         admin_vars = self.admin_names_in_scope(sf)
         flow.trail.append((sf.rel, fn.line, fn.name))
+        flow.functions.append(fn)
+        # The same set object keeps growing below, so the stored view is complete.
+        flow.tainted_by_function[fn.key] = tainted
 
         for m in AUTH_VERIFIED_RE.finditer(body):
             flow.verified_auth.append((sf.rel, line(m.start())))
@@ -206,9 +239,9 @@ class Tracer:
                     (sf.rel, sf.lines.line_of(m.start()) if secret_source is sf.text else line(m.start()))
                 )
 
-        for m in _ASSIGN_RE.finditer(body):
-            names = lhs_names(m.group(1))
-            rhs = m.group(2)
+        for asg in iter_assignments(body):
+            names = lhs_names(asg.lhs)
+            rhs = asg.rhs
             call = re.search(r"(?:await\s+)?(\w+)\s*\(([^;]*)", rhs)
             if call and self._call_is_admin(sf, call.group(1), call.group(2)):
                 admin_vars.update(names)
@@ -221,7 +254,7 @@ class Tracer:
                 callee = self.project.resolve_function(sf, call.group(1))
                 if callee is not None and AUTH_VERIFIED_RE.search(callee.body):
                     identity.update(names)
-                    flow.verified_auth.append((sf.rel, line(m.start())))
+                    flow.verified_auth.append((sf.rel, line(asg.start)))
                     continue
             if is_tainted(rhs):
                 tainted.update(names)
@@ -234,8 +267,7 @@ class Tracer:
             if client == "storage":
                 continue
             admin = client in admin_vars or bool(called and self._call_is_admin(sf, client, ""))
-            end = body.find(";", m.end())
-            chain = body[m.start() : end if end != -1 else len(body)]
+            chain = body[m.start() : statement_end(body, m.end())]
             filters = [(f.group(2), f.group(3).strip()) for f in _FILTER_RE.finditer(chain)]
             filters += _match_object_filters(chain)
             query = Query(

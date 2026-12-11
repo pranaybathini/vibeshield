@@ -1,0 +1,11 @@
+{
+  "fixture": "v11-stripe-webhook-unsigned",
+  "vulnerable": true,
+  "description": "A Stripe webhook parses the event from the JSON body without verifying the signature, then upgrades plans with the service role.",
+  "expected": [
+    {
+      "rule_id": "VS-PAY-001",
+      "file": "app/api/webhooks/stripe/route.ts"
+    }
+  ]
+}

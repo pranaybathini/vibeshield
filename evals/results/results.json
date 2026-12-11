@@ -2,15 +2,19 @@
   {
     "suite": "core",
     "version": "0.1.0",
-    "fixtures": 20,
+    "fixtures": 30,
     "totals": {
-      "tp": 12,
+      "tp": 17,
       "fp": 0,
       "fn": 0
     },
     "precision": 1.0,
     "recall": 1.0,
     "by_category": {
+      "abuse": {
+        "expected": 1,
+        "detected": 1
+      },
       "authentication": {
         "expected": 3,
         "detected": 3
@@ -24,8 +28,12 @@
         "detected": 1
       },
       "idor": {
-        "expected": 1,
-        "detected": 1
+        "expected": 2,
+        "detected": 2
+      },
+      "payments": {
+        "expected": 2,
+        "detected": 2
       },
       "rls": {
         "expected": 2,
@@ -36,15 +44,15 @@
         "detected": 1
       },
       "secrets": {
-        "expected": 2,
-        "detected": 2
+        "expected": 3,
+        "detected": 3
       },
       "storage": {
         "expected": 1,
         "detected": 1
       }
     },
-    "secure_fixtures": 10,
+    "secure_fixtures": 15,
     "secure_fixtures_with_false_positives": 0,
     "rows": [
       {
@@ -148,6 +156,56 @@
         "missed": []
       },
       {
+        "fixture": "s11-stripe-webhook-signed",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s12-server-price-lookup",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s13-publishable-key-only",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s14-rate-limited-ai-route",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s15-no-semicolons-owner-filter",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
         "fixture": "v01-missing-rls",
         "vulnerable": true,
         "expected": 1,
@@ -242,6 +300,56 @@
         "vulnerable": true,
         "expected": 2,
         "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v11-stripe-webhook-unsigned",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v12-client-price-checkout",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v13-openai-key-in-browser",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v14-ai-route-no-ratelimit",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v15-no-semicolons-idor",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
         "fp": 0,
         "fn": 0,
         "false_positives": [],

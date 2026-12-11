@@ -1,0 +1,11 @@
+{
+  "fixture": "v13-openai-key-in-browser",
+  "vulnerable": true,
+  "description": "An OpenAI key is declared with NEXT_PUBLIC_ and used from a client component with dangerouslyAllowBrowser.",
+  "expected": [
+    {
+      "rule_id": "VS-KEY-002",
+      "file": "app/chat/chat-box.tsx"
+    }
+  ]
+}

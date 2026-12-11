@@ -4,28 +4,30 @@ VibeShield 0.1.0, built-in checks only (no external scanners). Regenerate with `
 
 ## Core suite
 
-Core suite: 10 vulnerable and 10 secure fixtures, written together with the checks.
+Core suite: 15 vulnerable and 15 secure fixtures, written together with the checks.
 
 | Metric | Value |
 |---|---|
-| True positives | 12 |
+| True positives | 17 |
 | False positives | 0 |
 | False negatives | 0 |
 | Precision | 1.000 |
 | Recall | 1.000 |
-| Secure fixtures with any false positive | 0 of 10 |
+| Secure fixtures with any false positive | 0 of 15 |
 
 ### Coverage by category
 
 | Category | Expected | Detected |
 |---|---|---|
+| abuse | 1 | 1 |
 | authentication | 3 | 3 |
 | cross-tenant | 1 | 1 |
 | identity | 1 | 1 |
-| idor | 1 | 1 |
+| idor | 2 | 2 |
+| payments | 2 | 2 |
 | rls | 2 | 2 |
 | rpc | 1 | 1 |
-| secrets | 2 | 2 |
+| secrets | 3 | 3 |
 | storage | 1 | 1 |
 
 ### Per fixture
@@ -42,6 +44,11 @@ Core suite: 10 vulnerable and 10 secure fixtures, written together with the chec
 | s08-storage-folder-scoped | secure | 0 | 0 | 0 | 0 | - |
 | s09-rpc-guarded | secure | 0 | 0 | 0 | 0 | - |
 | s10-rls-backed-route | secure | 0 | 0 | 0 | 0 | - |
+| s11-stripe-webhook-signed | secure | 0 | 0 | 0 | 0 | - |
+| s12-server-price-lookup | secure | 0 | 0 | 0 | 0 | - |
+| s13-publishable-key-only | secure | 0 | 0 | 0 | 0 | - |
+| s14-rate-limited-ai-route | secure | 0 | 0 | 0 | 0 | - |
+| s15-no-semicolons-owner-filter | secure | 0 | 0 | 0 | 0 | - |
 | v01-missing-rls | vulnerable | 1 | 1 | 0 | 0 | - |
 | v02-permissive-policy | vulnerable | 1 | 1 | 0 | 0 | - |
 | v03-idor-cross-file | vulnerable | 1 | 1 | 0 | 0 | - |
@@ -52,6 +59,11 @@ Core suite: 10 vulnerable and 10 secure fixtures, written together with the chec
 | v08-storage-no-owner | vulnerable | 1 | 1 | 0 | 0 | - |
 | v09-rpc-definer | vulnerable | 1 | 1 | 0 | 0 | - |
 | v10-getsession-server | vulnerable | 2 | 2 | 0 | 0 | - |
+| v11-stripe-webhook-unsigned | vulnerable | 1 | 1 | 0 | 0 | - |
+| v12-client-price-checkout | vulnerable | 1 | 1 | 0 | 0 | - |
+| v13-openai-key-in-browser | vulnerable | 1 | 1 | 0 | 0 | - |
+| v14-ai-route-no-ratelimit | vulnerable | 1 | 1 | 0 | 0 | - |
+| v15-no-semicolons-idor | vulnerable | 1 | 1 | 0 | 0 | - |
 
 ## Challenge suite
 

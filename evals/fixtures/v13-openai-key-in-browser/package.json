@@ -1,0 +1,12 @@
+{
+  "name": "v13-openai-key-in-browser",
+  "private": true,
+  "scripts": {
+    "dev": "next dev"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "openai": "^5.20.0"
+  }
+}

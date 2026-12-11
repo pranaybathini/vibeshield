@@ -1,0 +1,6 @@
+{
+  "fixture": "s11-stripe-webhook-signed",
+  "vulnerable": false,
+  "description": "The same Stripe webhook, verified with stripe.webhooks.constructEvent on the raw body.",
+  "expected": []
+}

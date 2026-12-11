@@ -93,7 +93,7 @@ def score(suite: str) -> dict[str, object]:
 
 
 SUITE_TEXT = {
-    "core": "Core suite: 10 vulnerable and 10 secure fixtures, written together with the checks.",
+    "core": "Core suite: 15 vulnerable and 15 secure fixtures, written together with the checks.",
     "challenge": (
         "Challenge suite: fixtures written after the checks were frozen, using code shapes the "
         "core suite does not. Misses here are known gaps, kept on purpose."

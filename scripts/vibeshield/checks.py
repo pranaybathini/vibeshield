@@ -8,8 +8,8 @@ import re
 from collections.abc import Iterable
 
 from vibeshield.catalog import RULES
-from vibeshield.flow import SERVICE_KEY_RE, Flow, Tracer, entry_points
-from vibeshield.jsmodel import Project, SourceFile
+from vibeshield.flow import SERVICE_KEY_RE, SOURCE_RE, Flow, Tracer, entry_points, iter_assignments, lhs_names
+from vibeshield.jsmodel import FunctionDef, Project, SourceFile, param_names
 from vibeshield.model import Finding, Location
 from vibeshield.sqlmodel import (
     BILLING_COLUMN_RE,
@@ -23,7 +23,7 @@ from vibeshield.sqlmodel import (
     Table,
     uid_columns,
 )
-from vibeshield.textutil import redact
+from vibeshield.textutil import match_bracket, redact
 
 _JWT_RE = re.compile(r"eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}")
 _SECRET_KEY_RE = re.compile(r"sb_secret_[\w-]{16,}")
@@ -41,7 +41,8 @@ _VISIBILITY_RE = re.compile(
     re.I,
 )
 _IDENTITY_TABLE_RE = re.compile(r"profile|user|account|member|customer|subscriber|staff|employee", re.I)
-_PUBLIC_SERVICE_ENV_RE = re.compile(r"NEXT_PUBLIC_\w*(?:SERVICE_ROLE|SERVICE_KEY|SECRET_KEY)\w*")
+# Supabase's own server keys only; other providers' secrets are VS-KEY-002.
+_PUBLIC_SERVICE_ENV_RE = re.compile(r"NEXT_PUBLIC_\w*(?:SERVICE_ROLE|SUPABASE\w*(?:SERVICE_KEY|SECRET_KEY|SECRET))\w*")
 
 
 def make(
@@ -560,7 +561,7 @@ def check_flows(project: Project, sql: SqlModel, tracer: Tracer) -> tuple[list[F
         path = " → ".join(_trail(flow))
 
         if not flow.authenticated:
-            if flow.signature_checks:
+            if flow.signature_checks or _unsigned_payment_webhook(project, flow):
                 continue
             risky = [
                 q
@@ -726,3 +727,502 @@ def client_table_access(project: Project, tracer: Tracer) -> dict[str, list[Loca
                 loc = Location(sf.rel, sf.lines.line_of(fn.body_offset + m.start()))
                 access.setdefault(m.group(2), []).append(loc)
     return access
+
+
+# -- Payments, third-party secrets and abuse --------------------------------------
+
+_PAYMENT_HINT_RE = re.compile(
+    r"stripe|lemon_?squeezy|paddle|polar|razorpay|paypal|checkout|invoice|payment|billing|subscription", re.I
+)
+_PAYMENT_EVENT_RE = re.compile(
+    r"['\"`](?:checkout\.session\.(?:completed|async_payment_succeeded|expired)|"
+    r"invoice\.(?:paid|payment_succeeded|payment_failed|finalized)|"
+    r"payment_intent\.(?:succeeded|payment_failed)|charge\.(?:succeeded|refunded|dispute\.created)|"
+    r"customer\.subscription\.(?:created|updated|deleted)|"
+    r"order_created|subscription_(?:created|updated|cancelled|payment_success))['\"`]"
+)
+_EVENT_DISPATCH_RE = re.compile(r"\bevent\.type\b|\bevent_name\b|\beventType\b")
+_WEBHOOK_VERIFY_RE = re.compile(
+    r"constructEvent(?:Async)?\s*\(|\.verify\s*\(|timingSafeEqual|verifyWebhook\w*\s*\(|"
+    r"verifySignature\s*\(|validateWebhook\w*\s*\(|validateEvent\s*\(|createHmac\s*\(|"
+    r"\.unmarshal\s*\(|crypto\.subtle\.verify"
+)
+_SIGNATURE_HEADER_RE = re.compile(r"headers\.get\(\s*['\"][\w-]*signature", re.I)
+
+
+def _flow_text(flow: Flow) -> str:
+    return "\n".join(fn.body for fn in flow.functions)
+
+
+def _line_text(project: Project, file: str, line: int) -> str:
+    sf = project.files.get(file)
+    if sf is None:
+        return ""
+    lines = sf.raw.splitlines()
+    return lines[line - 1] if 0 < line <= len(lines) else ""
+
+
+def _webhook_verified(project: Project, flow: Flow) -> bool:
+    if _WEBHOOK_VERIFY_RE.search(_flow_text(flow)):
+        return True
+    # Shared-secret comparisons count; merely reading the signature header does not.
+    for file, line in flow.signature_checks:
+        text = _line_text(project, file, line)
+        if not _SIGNATURE_HEADER_RE.search(text) or _WEBHOOK_VERIFY_RE.search(text):
+            return True
+    return False
+
+
+def _is_webhook_entry(project: Project, flow: Flow) -> bool:
+    entry = flow.entry
+    kind = project.files[entry.file].kind
+    if kind == "route":
+        return entry.name == "POST"
+    return kind in {"pages-api", "edge-function"}
+
+
+def _unsigned_payment_webhook(project: Project, flow: Flow) -> bool:
+    """A payment webhook handler that never verifies the provider's signature."""
+    if flow.authenticated or not _is_webhook_entry(project, flow):
+        return False
+    entry_sf = project.files[flow.entry.file]
+    text = _flow_text(flow)
+    webhook = (
+        "webhook" in entry_sf.rel.lower()
+        or bool(_PAYMENT_EVENT_RE.search(text))
+        or bool(_EVENT_DISPATCH_RE.search(text))
+    )
+    if not webhook:
+        return False
+    payment = bool(
+        _PAYMENT_HINT_RE.search(entry_sf.rel)
+        or _PAYMENT_EVENT_RE.search(text)
+        or re.search(r"stripe", entry_sf.text, re.I)
+    )
+    return payment and not _webhook_verified(project, flow)
+
+
+def check_payment_webhooks(project: Project, flows: list[Flow]) -> list[Finding]:
+    findings: list[Finding] = []
+    for flow in flows:
+        if not _unsigned_payment_webhook(project, flow):
+            continue
+        entry = flow.entry
+        text = _flow_text(flow)
+        mutations = [q for q in flow.queries if q.mutation]
+        admin_mutation = next((q for q in mutations if q.admin), None)
+        events = sorted({m.group(0).strip("'\"`") for m in _PAYMENT_EVENT_RE.finditer(text)})
+        sf = project.files[entry.file]
+        body_source = re.search(r"\.json\s*\(\s*\)|\.text\s*\(\s*\)|req(?:uest)?\.body", entry.body)
+        evidence = [
+            f"{entry.file}:{entry.line} `{entry.name}` handles webhook events"
+            + (f" ({', '.join(events)})" if events else "")
+            + "."
+        ]
+        if body_source:
+            line = sf.lines.line_of(entry.body_offset + body_source.start())
+            evidence.append(f"{entry.file}:{line} reads the event straight from the request body.")
+        evidence.append(
+            "No constructEvent(), Webhook.verify(), HMAC with timingSafeEqual or shared-secret "
+            "comparison on the traced path."
+        )
+        locations = [Location(entry.file, entry.line, f"entry point {entry.name}")]
+        target = admin_mutation or (mutations[0] if mutations else None)
+        if target:
+            evidence.append(
+                f"{target.file}:{target.line} then writes to `{target.table}`"
+                + (f" with a service-role client (`{target.client}`)." if target.admin else ".")
+            )
+            locations.append(Location(target.file, target.line, "state change driven by the event"))
+        findings.append(
+            make(
+                "VS-PAY-001",
+                locations,
+                evidence,
+                classification="Likely",
+                confidence="high" if target or events else "medium",
+                severity="critical" if admin_mutation else "high",
+                preconditions=[
+                    "The endpoint is deployed and reachable over HTTP (payment providers require a public URL).",
+                    "No gateway in front of the app verifies the signature before the request arrives.",
+                ],
+            )
+        )
+    return findings
+
+
+_STRIPE_CHARGE_RE = re.compile(
+    r"\.(checkout\.sessions|paymentIntents|prices|invoiceItems|subscriptions|subscriptionItems|"
+    r"paymentLinks|charges)\.create\s*\("
+)
+_AMOUNT_KEY_RE = re.compile(r"(?<![\w$])(unit_amount_decimal|unit_amount|amount)\s*:\s*")
+_AMOUNT_SHORTHAND_RE = re.compile(r"(?<=[{,])\s*(unit_amount|amount)\s*(?=[,}])")
+_PRICE_DATA_RE = re.compile(r"(?<![\w$])price_data\s*:\s*")
+_LINE_ITEMS_RE = re.compile(r"(?<![\w$])line_items\s*:\s*")
+_MAP_RE = re.compile(r"([\w$.?\[\]]+?)\.map\(\s*(?:async\s*)?(?:\(\s*([^)]*?)\s*\)|([\w$]+))\s*=>")
+_DB_READ_RE = re.compile(
+    r"\.from\(\s*['\"]|\bprisma\.|\.findUnique\s*\(|\.findFirst\s*\(|\.findMany\s*\(|"
+    r"\.(?:prices|products)\.retrieve\s*\(|\.single\s*\(\s*\)|\.maybeSingle\s*\(\s*\)|\bdb\.(?:select|query)\b"
+)
+_LOOKUP_RE = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)\s*(\[|\.(?:find|get)\s*\()")
+
+
+def _value_end(text: str, start: int) -> int:
+    """End of an object property value starting at `start` (stops at a top-level , or })."""
+    depth = 0
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                return i
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return i
+        i += 1
+    return i
+
+
+def _refs(expr: str, names: set[str]) -> bool:
+    return any(re.search(rf"(?<![\w$.]){re.escape(n)}\b", expr) for n in names)
+
+
+def _strip_lookups(expr: str, tainted: set[str]) -> str:
+    """Blank out server-side table lookups (`PLANS[plan]`, `catalog.find(...)`)."""
+    pos = 0
+    while True:
+        m = _LOOKUP_RE.search(expr, pos)
+        if not m:
+            return expr
+        name = m.group(1)
+        if name in tainted or SOURCE_RE.fullmatch(name) or name in {"await", "return"}:
+            pos = m.end()
+            continue
+        open_idx = m.end() - 1
+        close = match_bracket(expr, open_idx, expr[open_idx], "]" if expr[open_idx] == "[" else ")")
+        if close == -1:
+            return expr
+        expr = expr[: m.start()] + "__lookup__" + expr[close + 1 :]
+        pos = m.start() + len("__lookup__")
+
+
+def _expr_tainted(expr: str, tainted: set[str]) -> bool:
+    expr = _strip_lookups(expr, tainted)
+    return bool(SOURCE_RE.search(expr)) or _refs(expr, tainted)
+
+
+def _effective_taint(fn: FunctionDef, tainted: set[str]) -> set[str]:
+    """Tracer taint minus values that were re-read from the database or a server-side table."""
+    effective = set(tainted)
+    for a in iter_assignments(fn.body):
+        names = lhs_names(a.lhs)
+        rhs = a.rhs
+        if not set(names) & effective:
+            continue
+        if _DB_READ_RE.search(rhs) or not _expr_tainted(rhs, effective - set(names)):
+            effective.difference_update(names)
+    for m in _MAP_RE.finditer(fn.body):
+        if _expr_tainted(m.group(1), effective):
+            effective.update(param_names(m.group(2) or m.group(3) or ""))
+    return effective
+
+
+def _assignment_rhs(body: str, name: str) -> str | None:
+    for a in iter_assignments(body):
+        if name in lhs_names(a.lhs):
+            return a.rhs
+    return None
+
+
+def check_client_amounts(project: Project, flows: list[Flow]) -> list[Finding]:
+    findings: list[Finding] = []
+    seen: set[tuple[str, int]] = set()
+    for flow in flows:
+        if project.files[flow.entry.file].kind in {"middleware", "server-component"}:
+            continue
+        for fn in flow.functions:
+            sf = project.files[fn.file]
+            if not re.search(r"stripe", sf.text, re.I):
+                continue
+            tainted = _effective_taint(fn, flow.tainted_by_function.get(fn.key, set()))
+            if not tainted and not SOURCE_RE.search(fn.body):
+                continue
+            window_start = 0
+            for call in _STRIPE_CHARGE_RE.finditer(fn.body):
+                open_idx = call.end() - 1
+                close = match_bracket(fn.body, open_idx)
+                if close == -1:
+                    close = len(fn.body)
+                args = fn.body[open_idx + 1 : close]
+                hits: list[tuple[int, str]] = []
+                # unit_amount and price_data are Stripe-only keys: look from the previous Stripe
+                # call up to the end of this one, since line items are often built before the
+                # call. `amount` is a common word, so only inside the call's arguments.
+                for regex, scope, scope_offset in (
+                    (_AMOUNT_KEY_RE, fn.body, 0),
+                    (_PRICE_DATA_RE, fn.body, 0),
+                    (_LINE_ITEMS_RE, args, open_idx + 1),
+                ):
+                    for m in regex.finditer(scope):
+                        key = m.group(1) if m.groups() else m.group(0).split(":")[0].strip()
+                        if scope is fn.body:
+                            low = open_idx if key == "amount" else window_start
+                            if not low <= m.start() < close:
+                                continue
+                        expr = scope[m.end() : _value_end(scope, m.end())].strip()
+                        if regex is _PRICE_DATA_RE and expr.startswith("{"):
+                            continue  # an object literal: its unit_amount is checked on its own
+                        if regex is _LINE_ITEMS_RE:
+                            # Only line items passed through from the request as they are.
+                            if not re.fullmatch(r"[\w$.?]+", expr) or not _expr_tainted(expr, tainted):
+                                continue
+                            rhs = _assignment_rhs(fn.body, expr.split(".")[0])
+                            if rhs is not None and re.search(r"\.map\(|\[\s*\{", rhs):
+                                continue
+                        elif not _expr_tainted(expr, tainted):
+                            continue
+                        hits.append((scope_offset + m.start(), f"`{key}: {' '.join(expr.split())[:80]}`"))
+                for m in _AMOUNT_SHORTHAND_RE.finditer(args):
+                    if m.group(1) in tainted:
+                        hits.append((open_idx + 1 + m.start(1), f"`{m.group(1)}` (shorthand property)"))
+                window_start = close
+                if not hits:
+                    continue
+                call_line = sf.lines.line_of(fn.body_offset + call.start())
+                if (sf.rel, call_line) in seen:
+                    continue
+                seen.add((sf.rel, call_line))
+                hits.sort()
+                value_line = sf.lines.line_of(fn.body_offset + hits[0][0])
+                entry = flow.entry
+                evidence = [
+                    f"Call path: {' → '.join(_trail(flow))}.",
+                    f"{sf.rel}:{call_line} calls Stripe `{call.group(1)}.create()`.",
+                    f"{sf.rel}:{value_line} sets the price from request-controlled data: "
+                    + ", ".join(h[1] for h in hits[:3])
+                    + ".",
+                ]
+                locations = [Location(entry.file, entry.line, f"entry point {entry.name}")]
+                if (sf.rel, call_line) != (entry.file, entry.line):
+                    locations.append(Location(sf.rel, call_line, "Stripe charge created"))
+                if value_line != call_line:
+                    locations.append(Location(sf.rel, value_line, "amount from the request"))
+                findings.append(
+                    make(
+                        "VS-PAY-002",
+                        locations,
+                        evidence,
+                        classification="Likely",
+                        confidence="high" if any("line_items" not in h[1] for h in hits) else "medium",
+                        preconditions=[
+                            "The order is fulfilled from the Stripe payment result without "
+                            "re-checking the amount against the catalogue.",
+                        ],
+                    )
+                )
+    return findings
+
+
+_PUBLIC_ENV_RE = re.compile(r"\b(?:NEXT_PUBLIC|VITE|EXPO_PUBLIC|PUBLIC|REACT_APP)_\w+")
+_PROVIDER_SECRET_RE = re.compile(
+    r"_(?:OPENAI|ANTHROPIC|CLAUDE|GEMINI|GOOGLE_AI|GOOGLE_GENERATIVE_AI|GROQ|MISTRAL|COHERE|"
+    r"REPLICATE|DEEPSEEK|ELEVENLABS|ELEVEN_LABS|PERPLEXITY|OPENROUTER|TOGETHER|FIREWORKS|XAI|"
+    r"HUGGINGFACE|HF|STRIPE_SECRET|STRIPE_RESTRICTED|STRIPE_WEBHOOK|RESEND|SENDGRID|POSTMARK|"
+    r"MAILGUN|TWILIO_AUTH|TWILIO_API_SECRET|LEMONSQUEEZY|LEMON_SQUEEZY)(?:_\w*)?_(?:KEY|TOKEN|SECRET)\b"
+)
+_PUBLIC_BY_DESIGN_RE = re.compile(r"PUBLISHABLE|_ANON_|SITE_KEY|CLIENT_ID")
+_SECRET_LITERAL_RE = re.compile(
+    r"\b(?:sk_live_[0-9A-Za-z]{16,}|rk_live_[0-9A-Za-z]{16,})|"
+    r"(?<![\w-])(?:sk-ant-[\w-]{20,}|sk-proj-[\w-]{20,})"
+)
+_BROWSER_SDK_RE = re.compile(r"dangerouslyAllowBrowser\s*:\s*true")
+
+
+def _browser_files(project: Project) -> set[str]:
+    """Client components and every local module they import, transitively."""
+    shipped: set[str] = set()
+    stack = [sf for sf in project.files.values() if sf.is_client]
+    while stack:
+        sf = stack.pop()
+        if sf.rel in shipped or sf.server_only:
+            continue
+        shipped.add(sf.rel)
+        modules = {module for module, _ in sf.imports.values()} | set(sf.side_imports)
+        for module in modules:
+            target = project.resolve_module(sf, module)
+            if target is not None and target.rel not in shipped:
+                stack.append(target)
+    return shipped
+
+
+def _public_secret_name(name: str) -> bool:
+    return bool(_PROVIDER_SECRET_RE.search(name)) and not _PUBLIC_BY_DESIGN_RE.search(name)
+
+
+def check_third_party_keys(project: Project, env_files: dict[str, str]) -> list[Finding]:
+    browser = _browser_files(project)
+    # variable or literal -> (locations, evidence, payment key, seen in an env file or browser code)
+    groups: dict[str, tuple[list[Location], list[str], bool, bool]] = {}
+
+    def add(key: str, loc: Location, evidence: str, payment: bool, exposed: bool = True) -> None:
+        locs, ev, pay, shown = groups.setdefault(key, ([], [], False, False))
+        if any(existing.file == loc.file and existing.line == loc.line for existing in locs):
+            return
+        locs.append(loc)
+        ev.append(evidence)
+        groups[key] = (locs, ev, pay or payment, shown or exposed)
+
+    for rel, content in env_files.items():
+        for i, text_line in enumerate(content.splitlines(), start=1):
+            decl = re.match(r"\s*(?:export\s+)?(\w+)\s*=\s*(.*)", text_line)
+            if not decl or not _PUBLIC_ENV_RE.fullmatch(decl.group(1)) or not _public_secret_name(decl.group(1)):
+                continue
+            name, value = decl.group(1), decl.group(2).strip().strip("'\"")
+            if _PUBLIC_SERVICE_ENV_RE.search(name):
+                continue  # reported as VS-KEY-001
+            add(
+                name,
+                Location(rel, i, f"{name} declared"),
+                f"{rel}:{i} declares `{name}` with a public prefix, so the build inlines it into browser JavaScript.",
+                "STRIPE" in name or value.startswith(("sk_live_", "rk_live_")),
+            )
+    for rel, sf in project.files.items():
+        ships = rel in browser
+        for i, text_line in enumerate(sf.raw.splitlines(), start=1):
+            for m in _PUBLIC_ENV_RE.finditer(text_line):
+                name = m.group(0)
+                if not _public_secret_name(name) or _PUBLIC_SERVICE_ENV_RE.search(name):
+                    continue
+                if not re.search(rf"(?:process\.env|import\.meta\.env)\s*(?:\.\s*|\[\s*['\"]){name}\b", text_line):
+                    continue
+                add(
+                    name,
+                    Location(rel, i, "used in browser code" if ships else "referenced"),
+                    f"{rel}:{i} reads `{name}`"
+                    + (
+                        " in code that ships to the browser."
+                        if ships
+                        else "; the public prefix makes it a build-time constant."
+                    ),
+                    "STRIPE" in name,
+                    ships,
+                )
+            if not ships:
+                continue
+            for token in _SECRET_LITERAL_RE.findall(text_line):
+                add(
+                    f"literal:{rel}:{i}",
+                    Location(rel, i, "hardcoded secret in browser code"),
+                    f"{rel}:{i} hardcodes a secret key (`{redact(token)}`) in code that ships to the browser.",
+                    token.startswith(("sk_live_", "rk_live_")),
+                )
+    findings: list[Finding] = []
+    for key, (locs, evidence, payment, exposed) in groups.items():
+        # Env declarations first, then browser uses, so the primary location is the root cause.
+        order = sorted(
+            range(len(locs)), key=lambda i: (locs[i].note != f"{key} declared", locs[i].note == "referenced")
+        )
+        findings.append(
+            make(
+                "VS-KEY-002",
+                [locs[i] for i in order],
+                [evidence[i] for i in order],
+                classification="Confirmed" if exposed else "Likely",
+                confidence="high" if exposed else "medium",
+                severity="critical" if payment else "high",
+                preconditions=["The variable or literal holds a real secret key in deployment."]
+                + (
+                    []
+                    if exposed
+                    else [
+                        "The variable is also read by browser code or declared with this name in the deployment's environment."
+                    ]
+                ),
+                title=None if key.startswith("literal:") else f"Secret `{key}` is exposed to the browser",
+            )
+        )
+    for rel, sf in project.files.items():
+        for m in _BROWSER_SDK_RE.finditer(sf.text):
+            line = sf.lines.line_of(m.start())
+            note = (
+                f"{rel}:{line} sets `dangerouslyAllowBrowser: true`, so the SDK runs in the browser with its API key."
+            )
+            owner = next((f for f in findings if rel in f.files()), None)
+            if owner is not None:
+                if not any(loc.file == rel and loc.line == line for loc in owner.locations):
+                    owner.locations.append(Location(rel, line, "browser SDK"))
+                owner.evidence.append(note)
+                continue
+            findings.append(
+                make(
+                    "VS-KEY-002",
+                    [Location(rel, line, "browser SDK")],
+                    [note],
+                    classification="Likely",
+                    confidence="medium",
+                    preconditions=["The client is given a real secret key rather than a short-lived token."],
+                )
+            )
+    return findings
+
+
+_AI_CALL_RE = re.compile(
+    r"\.chat\.completions\.create\s*\(|\.responses\.create\s*\(|\.images\.generate\s*\(|"
+    r"\.messages\.(?:create|stream)\s*\(|\b(?:generateText|streamText|generateObject|streamObject)\s*\(|"
+    r"\.generateContent(?:Stream)?\s*\(|\.completions\.create\s*\("
+)
+_EMAIL_CALL_RE = re.compile(r"\.emails\.send\s*\(|\bsgMail\.send(?:Multiple)?\s*\(|\.sendMail\s*\(")
+_LIMITER_RE = re.compile(r"ratelimit|rate_limit|ratelimiter|\blimiter\b|throttl|@upstash/ratelimit", re.I)
+_QUOTA_RE = re.compile(r"\bcredits?\b|\bquota\b|\busage_?limit\b|\bremaining_?(?:credits|requests)\b", re.I)
+_COSTLY_KINDS = {"route", "action", "pages-api", "edge-function"}
+
+
+def check_rate_limits(project: Project, flows: list[Flow]) -> list[Finding]:
+    findings: list[Finding] = []
+    middleware_limited = any(sf.kind == "middleware" and _LIMITER_RE.search(sf.text) for sf in project.files.values())
+    for flow in flows:
+        entry = flow.entry
+        if project.files[entry.file].kind not in _COSTLY_KINDS or flow.signature_checks:
+            continue
+        call: tuple[str, int, str] | None = None
+        for fn in flow.functions:
+            sf = project.files[fn.file]
+            ai = _AI_CALL_RE.search(fn.body)
+            mail = _EMAIL_CALL_RE.search(fn.body)
+            sms = re.search(r"\.messages\.create\s*\(", fn.body) if re.search(r"twilio", sf.text, re.I) else None
+            m = sms or ai or mail
+            if m:
+                what = "sends an SMS" if m is sms else "calls an AI model" if m is ai else "sends email"
+                call = (sf.rel, sf.lines.line_of(fn.body_offset + m.start()), what)
+                break
+        if call is None:
+            continue
+        text = _flow_text(flow)
+        if middleware_limited or _LIMITER_RE.search(text) or _QUOTA_RE.search(text):
+            continue
+        anonymous = not flow.authenticated
+        findings.append(
+            make(
+                "VS-RATE-001",
+                [Location(entry.file, entry.line, f"entry point {entry.name}"), Location(call[0], call[1], call[2])],
+                [
+                    f"Call path: {' → '.join(_trail(flow))}.",
+                    f"{call[0]}:{call[1]} {call[2]} on every request.",
+                    "No rate limiter (ratelimit, limiter, throttle) or credits/quota check on the traced "
+                    "path or in middleware.",
+                    "The caller is not authenticated, so anyone can call it."
+                    if anonymous
+                    else "The caller must be signed in, but nothing limits how often one account calls it.",
+                ],
+                classification="Likely",
+                confidence="low",
+                severity="high" if anonymous else "medium",
+                preconditions=[
+                    "No platform-level limit (Vercel Firewall rate-limit rule, API gateway, WAF) "
+                    "protects this path; none was visible in the repository.",
+                ],
+            )
+        )
+    return findings

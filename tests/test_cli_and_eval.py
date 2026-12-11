@@ -102,8 +102,8 @@ class EvalTest(unittest.TestCase):
         self.assertEqual(fixtures, expected)
         core = [json.loads(p.read_text()) for p in (ROOT / "evals" / "expected-results").glob("*.json")]
         core = [c for c in core if c.get("suite", "core") == "core"]
-        self.assertEqual(sum(1 for c in core if c["vulnerable"]), 10)
-        self.assertEqual(sum(1 for c in core if not c["vulnerable"]), 10)
+        self.assertEqual(sum(1 for c in core if c["vulnerable"]), 15)
+        self.assertEqual(sum(1 for c in core if not c["vulnerable"]), 15)
 
 
 if __name__ == "__main__":

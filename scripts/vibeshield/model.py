@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
+VERDICTS = ("confirmed", "needs_validation", "rejected")
 CLASSIFICATIONS = ("Confirmed", "Likely", "Unverified")
 KINDS = ("vulnerability", "improvement")
 
@@ -43,6 +44,15 @@ class Finding:
     kind: str = "vulnerability"
     also_reported_by: list[str] = field(default_factory=list)
     id: str = ""
+    # Stable across line shifts: rule, file and the text of the primary line.
+    fingerprint: str = ""
+    # "new" or "unchanged" when the audit ran against a baseline.
+    baseline_state: str = ""
+    # Second-opinion verdict: "confirmed", "needs_validation" or "rejected".
+    verdict: str = ""
+    verdict_reason: str = ""
+    # A ready-to-apply SQL migration that closes the finding, when one can be generated.
+    fix: str = ""
 
     def __post_init__(self) -> None:
         if self.severity not in SEVERITIES:
