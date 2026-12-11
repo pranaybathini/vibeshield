@@ -28,6 +28,54 @@ _REVOKE_RE = re.compile(
     re.I | re.S,
 )
 _BUCKET_RE = re.compile(r"insert\s+into\s+storage\.buckets\s*\(([^)]*)\)\s*values\s*\(([^)]*)\)", re.I)
+_GRANT_EXEC_RE = re.compile(
+    rf"grant\s+(?:all(?:\s+privileges)?|execute)\s+on\s+function\s+(?:{_IDENT}\.)?{_IDENT}[^;]*?\s+to\s+([^;]+);",
+    re.I | re.S,
+)
+_TRIGGER_RE = re.compile(
+    rf"create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+{_IDENT}\s+(before|after|instead\s+of)\s+([^;]*?)"
+    rf"\s+on\s+(?:{_IDENT}\.)?{_IDENT}[^;]*?execute\s+(?:function|procedure)\s+(?:{_IDENT}\.)?{_IDENT}\s*\(",
+    re.I | re.S,
+)
+_COLUMN_GRANT_RE = re.compile(
+    rf"grant\s+[^;]*?\b(update|insert)\s*\(([^)]*)\)[^;]*?\bon\s+(?:table\s+)?(?:{_IDENT}\.)?{_IDENT}",
+    re.I | re.S,
+)
+_FK_AUTH_RE = re.compile(
+    rf"alter\s+table\s+(?:only\s+)?(?:if\s+exists\s+)?(?:{_IDENT}\.)?{_IDENT}\s+add\s+constraint\s+{_IDENT}\s+"
+    r'foreign\s+key\s*\(\s*"?(\w+)"?\s*\)\s*references\s+"?auth"?\."?users"?',
+    re.I,
+)
+_TABLE_PRIV_RE = re.compile(
+    rf"\b(grant|revoke)\s+([\w\s,]+?)\s+on\s+(?:table\s+)?(?:{_IDENT}\.)?{_IDENT}\s+(?:to|from)\s+([^;]+);",
+    re.I,
+)
+_QUOTED_IDENT_RE = re.compile(r'"(\w+)"')
+
+# Columns whose value grants privileges or paid features. If the row owner can
+# write them, they can promote themselves.
+PRIVILEGE_COLUMN_RE = re.compile(
+    r"(is_)?(super_?)?admin|is_superuser|(is_)?staff|(is_)?moderator|(user_|app_)?roles?|permissions?|access_level",
+    re.I,
+)
+# Only meaningful on a table that describes the user (profiles, accounts, members).
+STATUS_COLUMN_RE = re.compile(r"(is_|email_)?verified|(is_)?approved|(is_)?banned|(is_)?suspended", re.I)
+BILLING_COLUMN_RE = re.compile(
+    r"(is_)?(pro|premium|paid|subscribed)|plan|tier|subscription(_\w+)?|credits?|balance|quota(_\w+)?|"
+    r"(\w+_)?(trial|pro|premium)_(ends?|expires?)(_at)?",
+    re.I,
+)
+PUBLIC_INTENT_RE = re.compile(r"public|everyone|anyone|anon(ymous)?\b|world|all users", re.I)
+
+
+def normalise_sql_expr(expr: str) -> str:
+    """Remove identifier quoting and the (select auth.uid()) wrapper so that
+    pg_dump output and hand-written migrations compare the same way."""
+    expr = _QUOTED_IDENT_RE.sub(r"\1", expr)
+    expr = re.sub(r"\(\s*select\s+(auth\.\w+\(\))\s*(?:as\s+\w+\s*)?\)", r"\1", expr, flags=re.I)
+    return expr
+
+
 _UID_COMPARE = re.compile(
     r"(\w+|\])\s*(?:::\w+)?\s*=\s*auth\.uid\(\)|auth\.uid\(\)\s*(?:::\w+)?\s*(?:=|in\b)|"
     r"auth\.jwt\(\)",
@@ -49,6 +97,14 @@ class Table:
     line: int
     columns: list[Column] = field(default_factory=list)
     rls_enabled: bool = False
+    auth_fk_columns: set[str] = field(default_factory=set)
+    column_grants: dict[str, set[str]] = field(default_factory=dict)
+    # role -> True when that role holds table-wide UPDATE after all migrations.
+    table_update: dict[str, bool] = field(default_factory=dict)
+
+    def role_can_update_all_columns(self, role: str) -> bool:
+        """Supabase grants ALL on public tables to anon and authenticated by default."""
+        return self.table_update.get(role, True)
 
     @property
     def qualified(self) -> str:
@@ -57,7 +113,8 @@ class Table:
     def owner_columns(self) -> list[str]:
         cols = [c.name for c in self.columns if c.name in OWNER_COLUMNS]
         for col in self.columns:
-            if re.search(r"references\s+auth\.users", col.definition, re.I) and col.name not in cols:
+            fk = col.name in self.auth_fk_columns and col.name != "id"
+            if (fk or re.search(r"references\s+auth\.users", col.definition, re.I)) and col.name not in cols:
                 cols.append(col.name)
         return cols
 
@@ -93,6 +150,23 @@ class Function:
     file: str
     line: int
     revoked_from: set[str] = field(default_factory=set)
+    granted_to: set[str] = field(default_factory=set)
+    search_path: bool = False
+
+    @property
+    def table_access(self) -> bool:
+        """True when the body reads or writes a table."""
+        return bool(re.search(r"\b(from|update|into|join)\s+[\w.]+", self.body, re.I))
+
+
+@dataclass
+class Trigger:
+    table: str
+    timing: str
+    events: str
+    function: str
+    file: str
+    line: int
 
 
 @dataclass
@@ -109,6 +183,7 @@ class SqlModel:
     policies: list[Policy] = field(default_factory=list)
     functions: dict[str, Function] = field(default_factory=dict)
     buckets: dict[str, Bucket] = field(default_factory=dict)
+    triggers: list[Trigger] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
 
     def table(self, name: str, schema: str = "public") -> Table | None:
@@ -121,7 +196,9 @@ class SqlModel:
         """True when a policy expression ties access to the caller's identity."""
         if not expr:
             return False
-        normalised = re.sub(r"\(\s*select\s+auth\.uid\(\)\s*\)", "auth.uid()", expr, flags=re.I)
+        normalised = normalise_sql_expr(expr)
+        if re.fullmatch(r"\(*\s*false\s*\)*", normalised.strip(), re.I):
+            return True  # deny-all policy
         if _UID_COMPARE.search(normalised):
             return True
         if _depth > 2:
@@ -131,6 +208,16 @@ class SqlModel:
             if func and self.is_restrictive(func.body, _depth + 1):
                 return True
         return False
+
+
+def uid_columns(expr: str | None) -> set[str]:
+    """Columns compared with auth.uid() in a policy expression."""
+    if not expr:
+        return set()
+    expr = normalise_sql_expr(expr)
+    cols = set(re.findall(r"(\w+)\s*(?:::\w+)?\s*=\s*auth\.uid\(\)", expr, re.I))
+    cols |= set(re.findall(r"auth\.uid\(\)\s*(?:::\w+)?\s*=\s*(?:\w+\.)?(\w+)", expr, re.I))
+    return {c.lower() for c in cols}
 
 
 def _unquote(value: str) -> str:
@@ -185,8 +272,10 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
     for m in _POLICY_RE.finditer(text):
         body = m.group(4)
         cmd_match = re.search(r"\bfor\s+(all|select|insert|update|delete)\b", body, re.I)
-        roles_match = re.search(r"\bto\s+([\w\s,]+?)(?=\s+using|\s+with\s+check|\s*$)", body, re.I)
-        roles = [r.strip().lower() for r in roles_match.group(1).split(",")] if roles_match else ["public"]
+        roles_match = re.search(r'\bto\s+([\w\s,"]+?)(?=\s+using|\s+with\s+check|\s*$)', body, re.I)
+        roles = [r.strip().strip('"').lower() for r in roles_match.group(1).split(",")] if roles_match else ["public"]
+        using = _clause(body, r"\busing")
+        check = _clause(body, r"\bwith\s+check")
         model.policies.append(
             Policy(
                 name=_unquote(m.group(1)),
@@ -194,8 +283,8 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
                 table=m.group(3).lower(),
                 command=cmd_match.group(1).lower() if cmd_match else "all",
                 roles=roles,
-                using=_clause(body, r"\busing"),
-                check=_clause(body, r"\bwith\s+check"),
+                using=normalise_sql_expr(using) if using is not None else None,
+                check=normalise_sql_expr(check) if check is not None else None,
                 file=rel,
                 line=lines.line_of(m.start()),
                 permissive=not re.search(r"\bas\s+restrictive\b", body, re.I),
@@ -216,7 +305,7 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
         stmt_end = text.find(";", body_end + len(tag))
         stmt_end = len(text) if stmt_end == -1 else stmt_end
         header = text[args_end : dollar.start()] + " " + text[body_end + len(tag) : stmt_end]
-        returns = re.search(r"returns\s+(setof\s+)?([\w.]+)", header, re.I)
+        returns = re.search(r'returns\s+(setof\s+)?"?([\w.]+)"?', header, re.I)
         name = m.group(2).lower()
         model.functions[name] = Function(
             schema=(m.group(1) or "public").lower(),
@@ -224,7 +313,8 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
             args=text[m.end() : args_end],
             returns=(returns.group(2).lower() if returns else ""),
             security_definer=bool(re.search(r"security\s+definer", header, re.I)),
-            body=text[dollar.end() : body_end],
+            search_path=bool(re.search(r"\bset\s+\"?search_path", header, re.I)),
+            body=normalise_sql_expr(text[dollar.end() : body_end]),
             file=rel,
             line=lines.line_of(m.start()),
         )
@@ -238,6 +328,52 @@ def parse_sql_file(model: SqlModel, path: Path, rel: str) -> None:
         else:
             for func in model.functions.values():
                 func.revoked_from |= revoke_roles
+
+    for m in _GRANT_EXEC_RE.finditer(text):
+        func = model.functions.get(m.group(2).lower())
+        if func:
+            func.granted_to |= {r.strip().strip('"').lower() for r in m.group(3).split(",")}
+
+    for m in _TRIGGER_RE.finditer(text):
+        model.triggers.append(
+            Trigger(
+                table=m.group(5).lower(),
+                timing=m.group(2).lower(),
+                events=m.group(3).lower(),
+                function=m.group(7).lower(),
+                file=rel,
+                line=lines.line_of(m.start()),
+            )
+        )
+
+    for m in _COLUMN_GRANT_RE.finditer(text):
+        key = f"{(m.group(3) or 'public').lower()}.{m.group(4).lower()}"
+        granted_cols = {c.strip().strip('"').lower() for c in m.group(2).split(",")}
+        if key in model.tables:
+            model.tables[key].column_grants.setdefault(m.group(1).lower(), set()).update(granted_cols)
+
+    for m in _TABLE_PRIV_RE.finditer(text):
+        privileges = m.group(2).lower()
+        if re.search(r"\b(function|schema|sequence)\b", privileges) or "(" in privileges:
+            continue
+        if not re.search(r"\b(all|update)\b", privileges):
+            continue
+        key = f"{(m.group(3) or 'public').lower()}.{m.group(4).lower()}"
+        if key not in model.tables:
+            continue
+        granted = m.group(1).lower() == "grant"
+        for role in m.group(5).split(","):
+            role = role.strip().strip('"').lower()
+            if role in {"public", "anon", "authenticated"}:
+                model.tables[key].table_update[role] = granted
+                if role == "public":
+                    model.tables[key].table_update["authenticated"] = granted
+                    model.tables[key].table_update["anon"] = granted
+
+    for m in _FK_AUTH_RE.finditer(text):
+        key = f"{(m.group(1) or 'public').lower()}.{m.group(2).lower()}"
+        if key in model.tables:
+            model.tables[key].auth_fk_columns.add(m.group(4).lower())
 
     for m in _BUCKET_RE.finditer(text):
         cols = [c.strip().strip('"').lower() for c in m.group(1).split(",")]
