@@ -28,6 +28,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+          # The SARIF report is printed in the job log; skip the artifact so the
+          # scan does not depend on the account's artifact storage quota.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
 
   python-dependencies:
     name: Python dependency audit
