@@ -35,8 +35,8 @@ scripts/vibeshield.py  ──►  vibeshield/cli.py
 |---|---|
 | `model.py` | `Finding`, `Location` and `Coverage` data classes. A finding validates its own fields on creation. |
 | `textutil.py` | Comment stripping that keeps line numbers, bracket matching, secret redaction. |
-| `sqlmodel.py` | A small parser for SQL migrations: tables and columns, RLS, policies, functions, revokes, storage buckets. Decides whether a policy expression ties rows to the caller. |
-| `jsmodel.py` | Classifies each source file (route, pages API, middleware, server action, client component, server component, module), resolves imports (`@/`, `~/`, relative) and extracts functions. |
+| `sqlmodel.py` | A small parser for SQL migrations and `db pull` dumps: tables and columns, RLS, policies, functions, table/column/function grants and revokes, triggers, storage buckets. Decides whether a policy expression ties rows to the caller. |
+| `jsmodel.py` | Classifies each source file (route, pages API, middleware, server action, Edge Function, client component, server component, module), resolves imports (`@/`, `~/`, relative) and extracts functions, including the handler passed to `Deno.serve`. |
 | `flow.py` | The tracer. Tracks which variables hold a service-role client, the verified user, or request data, and which checks run on the path. |
 | `catalog.py` | The rule catalogue: title, severity, root cause, attack, impact, remediation, verification and references for each rule. |
 | `checks.py` | The rules themselves. |

@@ -27,7 +27,7 @@ If none applies and the client bypasses RLS, the path is vulnerable.
 
 Check these by hand:
 
-- `.match({ id, user_id })`, `.or('user_id.eq.<x>')`, `.filter()` with string expressions, and query builders passed around as variables.
+- `.or('user_id.eq.<x>')`, `.filter()` with string expressions, and query builders passed around as variables (`.match({ ... })` objects are followed).
 - Ownership checks in a separate function that returns a boolean, or a thrown error inside a helper.
 - Values passed through objects, spreads, `Object.fromEntries(formData)`, zod parse results and destructuring several levels deep.
 - Dynamic imports, barrel files that re-export, and path aliases other than `@/` and `~/`.

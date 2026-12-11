@@ -39,7 +39,7 @@ A check in a client component (`if (user.role !== 'admin') return null`) hides t
 
 ## VS-AUTH-002: `getSession()` on the server
 
-`supabase.auth.getSession()` reads the session from cookies without verifying it. On the server, a forged cookie can claim to be any user. Use `getUser()` (asks the Auth server) or `getClaims()` (verifies the JWT signature) for any authorization decision. In the browser `getSession()` is fine.
+`supabase.auth.getSession()` reads the session from cookies without verifying it. On the server, a forged cookie can claim to be any user. Use `getUser()` (asks the Auth server) or `getClaims()` (verifies the JWT signature) for any authorization decision. In the browser `getSession()` is fine. A file without `'use client'` is not necessarily server code: Pages Router pages, zustand or Redux stores and React contexts run in the browser. Only `getServerSideProps`, API routes, middleware and modules that read cookies through `next/headers` or a server Supabase client run on the server.
 
 ## Webhooks
 

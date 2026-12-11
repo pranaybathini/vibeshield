@@ -17,14 +17,16 @@ Version 0.1.0 covers **Next.js (App Router and Pages Router) with Supabase**:
 |---|---|
 | VS-RLS-001 | Tables without Row Level Security |
 | VS-RLS-002 | Policies that do not restrict rows to their owner (`using (true)`, `auth.uid() is not null`) |
+| VS-RLS-003 | Privilege escalation: the row owner can set `is_admin`, `role` or `is_pro` on their own profile, because RLS filters rows, not columns |
+| VS-RLS-004 | Tables that are public on purpose, with every column they expose listed for review (improvement) |
 | VS-AUTHZ-001 | IDOR: a record fetched by a request ID with the service-role key and no ownership check, followed across files |
 | VS-AUTHZ-002 | Owner filters that trust a user ID sent by the client |
 | VS-AUTHZ-003 | Cross-tenant access: an `org_id` from the request with no membership check |
-| VS-AUTH-001 | Privileged route handlers and server actions with no authentication, including "admin-only" endpoints protected only in the UI |
+| VS-AUTH-001 | Privileged route handlers, server actions and Supabase Edge Functions with no authentication, including "admin-only" endpoints protected only in the UI |
 | VS-AUTH-002 | Server code trusting `getSession()` instead of `getUser()`/`getClaims()` |
 | VS-KEY-001 | The service-role key in a `NEXT_PUBLIC_` variable, a client component, or a hard-coded literal |
 | VS-STORAGE-001 | Storage policies scoped to a bucket but not to the file's owner |
-| VS-RPC-001 | `SECURITY DEFINER` functions callable through RPC with no authorization check |
+| VS-RPC-001 | `SECURITY DEFINER` functions that anon or authenticated can still execute, with no authorization check |
 | VS-HARDEN-001 | Admin client modules not marked `server-only` (improvement) |
 
 Optional adapters run **Semgrep, Gitleaks, Trivy and OSV-Scanner** if they are already installed, and merge duplicate results. See [docs/supported-checks.md](docs/supported-checks.md).
@@ -35,8 +37,9 @@ Optional adapters run **Semgrep, Gitleaks, Trivy and OSV-Scanner** if they are a
 your agent ──reads──► SKILL.md + references/       (how to audit, validate and report)
      │
      └──runs──► scripts/vibeshield.py audit <app>
-                  ├─ parse SQL migrations: tables, RLS, policies, functions, buckets
-                  ├─ classify files: routes, server actions, client components, middleware
+                  ├─ parse SQL migrations and `db pull` dumps: tables, RLS, policies,
+                  │  grants, triggers, functions, buckets
+                  ├─ classify files: routes, server actions, Edge Functions, client code, middleware
                   ├─ trace from every entry point across imports (4 levels)
                   ├─ apply the VS-* rules, run installed scanners, deduplicate
                   └─ write a Markdown and JSON report
@@ -115,14 +118,15 @@ Every report has five sections: verified vulnerabilities, potential vulnerabilit
 
 ## Evaluation
 
-The [evaluation suite](evals/) has 20 core fixtures (10 vulnerable apps and 10 secure apps that contain risky-looking but safe patterns) and 5 challenge fixtures written after the checks were frozen. Current results from `python3 evals/run_eval.py`:
+The [evaluation suite](evals/) has three parts: 20 core fixtures (10 vulnerable apps and 10 secure apps with risky-looking but safe patterns), 5 challenge fixtures written after the checks were frozen, and 6 field fixtures that reproduce, in original code, shapes found while testing on real projects. Current results from `python3 evals/run_eval.py`:
 
 | Suite | TP | FP | FN | Precision | Recall |
 |---|---|---|---|---|---|
 | Core (20 fixtures) | 12 | 0 | 0 | 1.000 | 1.000 |
-| Challenge (5 fixtures) | 3 | 0 | 1 | 1.000 | 0.750 |
+| Challenge (5 fixtures) | 4 | 0 | 0 | 1.000 | 1.000 |
+| Field (6 fixtures) | 2 | 0 | 0 | 1.000 | 1.000 |
 
-The core fixtures were written by the same author as the checks, so these numbers show the checks behave as designed and catch regressions. They are not a measure of detection on real applications. The challenge miss (a `.match({ id })` IDOR) is a known gap. Full results: [evals/results/results.md](evals/results/results.md).
+Fixture scores show the checks behave as designed and catch regressions; they are not a detection rate. For behaviour on real code, see [docs/field-testing.md](docs/field-testing.md): on 13 real Next.js + Supabase codebases, this release cut clear false alarms from 56 to 1 and found three real issues the first build missed, one of them critical. Full fixture results: [evals/results/results.md](evals/results/results.md).
 
 ## Limitations
 
@@ -135,7 +139,8 @@ Read [docs/limitations.md](docs/limitations.md) before relying on a clean result
 
 ## Roadmap
 
-- More code shapes in the tracer (`.match()`, `.or()`, query builders in variables), driven by new failing fixtures.
+- More code shapes in the tracer (`.or()`, query builders in variables), driven by new failing fixtures.
+- Read `supabase/config.toml` (`verify_jwt`, exposed schemas) and SQL views.
 - Fixtures based on real, already-public and fixed vulnerabilities, with permission.
 - Measured runs of the full agent workflow, not only the triage tool.
 - More stacks: Prisma/Drizzle on Postgres, Firebase.
