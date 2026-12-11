@@ -1,0 +1,15 @@
+{
+  "name": "s21-cron-secret-required",
+  "private": true,
+  "scripts": {
+    "dev": "next dev"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "@supabase/ssr": "^0.7.0",
+    "@supabase/supabase-js": "^2.57.0",
+    "resend": "^6.0.0",
+    "server-only": "^0.0.1"
+  }
+}

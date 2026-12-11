@@ -2,9 +2,9 @@
   {
     "suite": "core",
     "version": "0.1.0",
-    "fixtures": 30,
+    "fixtures": 46,
     "totals": {
-      "tp": 17,
+      "tp": 32,
       "fp": 0,
       "fn": 0
     },
@@ -15,9 +15,17 @@
         "expected": 1,
         "detected": 1
       },
+      "auth": {
+        "expected": 5,
+        "detected": 5
+      },
       "authentication": {
         "expected": 3,
         "detected": 3
+      },
+      "authz": {
+        "expected": 5,
+        "detected": 5
       },
       "cross-tenant": {
         "expected": 1,
@@ -36,8 +44,8 @@
         "detected": 2
       },
       "rls": {
-        "expected": 2,
-        "detected": 2
+        "expected": 4,
+        "detected": 4
       },
       "rpc": {
         "expected": 1,
@@ -47,12 +55,20 @@
         "expected": 3,
         "detected": 3
       },
+      "ssrf": {
+        "expected": 1,
+        "detected": 1
+      },
       "storage": {
+        "expected": 2,
+        "detected": 2
+      },
+      "xss": {
         "expected": 1,
         "detected": 1
       }
     },
-    "secure_fixtures": 15,
+    "secure_fixtures": 23,
     "secure_fixtures_with_false_positives": 0,
     "rows": [
       {
@@ -206,6 +222,86 @@
         "missed": []
       },
       {
+        "fixture": "s16-escaped-html",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s17-allowlisted-fetch",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s18-safe-next-path",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s19-signed-url-stored-path",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s20-app-metadata-role",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s21-cron-secret-required",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s22-policy-tightened-later",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s23-app-metadata-role-policy",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
         "fixture": "v01-missing-rls",
         "vulnerable": true,
         "expected": 1,
@@ -350,6 +446,86 @@
         "vulnerable": true,
         "expected": 1,
         "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v16-stored-xss",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v17-ssrf-fetch-url",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v18-open-redirect-next",
+        "vulnerable": true,
+        "expected": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v19-signed-url-client-path",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v20-metadata-role-admin",
+        "vulnerable": true,
+        "expected": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v21-cron-secret-optional",
+        "vulnerable": true,
+        "expected": 3,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v22-policy-loosened-later",
+        "vulnerable": true,
+        "expected": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v23-metadata-role-policy",
+        "vulnerable": true,
+        "expected": 3,
+        "tp": 3,
         "fp": 0,
         "fn": 0,
         "false_positives": [],

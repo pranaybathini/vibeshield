@@ -1,0 +1,6 @@
+{
+  "fixture": "s18-safe-next-path",
+  "vulnerable": false,
+  "description": "The callback keeps the redirect only when its origin is the site's own, and the login action rejects // and /\\ paths.",
+  "expected": []
+}

@@ -1,0 +1,15 @@
+{
+  "fixture": "v22-policy-loosened-later",
+  "vulnerable": true,
+  "description": "Later migrations add an orders policy that checks the caller owns some shop (not this order's shop) and replace the owner-scoped receipts policy with one that never checks the caller.",
+  "expected": [
+    {
+      "rule_id": "VS-RLS-005",
+      "file": "supabase/migrations/20260201000000_seller_dashboard.sql"
+    },
+    {
+      "rule_id": "VS-RLS-005",
+      "file": "supabase/migrations/20260210000000_receipt_access.sql"
+    }
+  ]
+}

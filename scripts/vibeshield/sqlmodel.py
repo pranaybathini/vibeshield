@@ -141,6 +141,16 @@ class Policy:
 
 
 @dataclass
+class DroppedPolicy:
+    """A policy removed by a later DROP POLICY, kept so checks can compare
+    what a table allowed before and after a migration."""
+
+    policy: Policy
+    file: str
+    line: int
+
+
+@dataclass
 class Function:
     schema: str
     name: str
@@ -186,6 +196,8 @@ class SqlModel:
     buckets: dict[str, Bucket] = field(default_factory=dict)
     triggers: list[Trigger] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
+    # Policies that a later DROP POLICY removed, with where the drop happened.
+    dropped_policies: list[DroppedPolicy] = field(default_factory=list)
 
     def table(self, name: str, schema: str = "public") -> Table | None:
         return self.tables.get(f"{schema}.{name}")
@@ -306,15 +318,17 @@ def parse_sql_text(model: SqlModel, raw: str, rel: str) -> None:
     for m in _DROP_POLICY_RE.finditer(text):
         drop_name, quoted = _unquote(m.group(1)), m.group(1).startswith('"')
         drop_on = ((m.group(2) or "public").lower(), m.group(3).lower())
-        model.policies[:] = [
-            p
-            for p in model.policies
-            if not (
+        kept: list[Policy] = []
+        for p in model.policies:
+            if (
                 (p.schema, p.table) == drop_on
                 and (p.name == drop_name or (not quoted and p.name.lower() == drop_name.lower()))
                 and created_here.get(id(p), -1) < m.start()
-            )
-        ]
+            ):
+                model.dropped_policies.append(DroppedPolicy(p, rel, lines.line_of(m.start())))
+            else:
+                kept.append(p)
+        model.policies[:] = kept
 
     for m in _FUNC_RE.finditer(text):
         args_end = match_bracket(text, m.end() - 1)

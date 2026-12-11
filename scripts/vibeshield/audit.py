@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from vibeshield import checks
+from vibeshield import authrules, checks, sqlrules, webrules
 from vibeshield.flow import Flow, Tracer
 from vibeshield.jsmodel import JS_EXTENSIONS, Project, load_project
 from vibeshield.model import Coverage, Finding, assign_ids
@@ -138,6 +138,9 @@ def run_audit(root: Path, scanners: list[str] | None = None) -> AuditResult:
     findings += checks.check_client_amounts(project, flows)
     findings += checks.check_third_party_keys(project, inv.env_files)
     findings += checks.check_rate_limits(project, flows)
+    findings += webrules.check_web(project, flows)
+    findings += authrules.check_auth_extras(project, flows)
+    findings += sqlrules.check_policy_history(sql)
     coverage.entry_points = len(flows)
 
     external: list[Finding] = []

@@ -1,0 +1,15 @@
+{
+  "fixture": "v18-open-redirect-next",
+  "vulnerable": true,
+  "description": "The sign-in callback and the login action redirect to a next/redirectTo value checked only with startsWith('/') or not at all.",
+  "expected": [
+    {
+      "rule_id": "VS-REDIRECT-001",
+      "file": "app/auth/callback/route.ts"
+    },
+    {
+      "rule_id": "VS-REDIRECT-001",
+      "file": "app/login/actions.ts"
+    }
+  ]
+}

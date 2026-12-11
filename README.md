@@ -32,6 +32,13 @@ Version 0.1.0 covers **Next.js (App Router and Pages Router) with Supabase**:
 | VS-STORAGE-001 | Storage policies scoped to a bucket but not to the file's owner |
 | VS-RPC-001 | `SECURITY DEFINER` functions that anon or authenticated can still execute, with no authorization check |
 | VS-HARDEN-001 | Admin client modules not marked `server-only` (improvement) |
+| VS-RLS-005 | A later migration that loosens or replaces an owner-scoped policy |
+| VS-AUTH-003 | Roles, admin flags or plans read from `user_metadata`, which every user can edit |
+| VS-AUTH-004 | Cron and webhook secret checks that pass when the header or the secret is missing |
+| VS-STORAGE-002 | Signed URLs created with the service role for a file path the caller chooses |
+| VS-XSS-001 | User content rendered with `dangerouslySetInnerHTML` and no sanitizer |
+| VS-SSRF-001 | Server-side fetches of a URL the caller chooses |
+| VS-REDIRECT-001 | Open redirects through `?next=` and similar parameters |
 
 Optional adapters run **Semgrep, Gitleaks, Trivy and OSV-Scanner** if they are already installed, and merge duplicate results. See [docs/supported-checks.md](docs/supported-checks.md).
 
@@ -146,11 +153,11 @@ Every report has five sections: verified vulnerabilities, potential vulnerabilit
 
 ## Evaluation
 
-The [evaluation suite](evals/) has three parts: 30 core fixtures (15 vulnerable apps and 15 secure apps with risky-looking but safe patterns), 5 challenge fixtures written after the checks were frozen, and 6 field fixtures that reproduce, in original code, shapes found while testing on real projects. Current results from `python3 evals/run_eval.py`:
+The [evaluation suite](evals/) has three parts: 46 core fixtures (23 vulnerable apps and 23 secure apps with risky-looking but safe patterns), 5 challenge fixtures written after the checks were frozen, and 6 field fixtures that reproduce, in original code, shapes found while testing on real projects. Current results from `python3 evals/run_eval.py`:
 
 | Suite | TP | FP | FN | Precision | Recall |
 |---|---|---|---|---|---|
-| Core (30 fixtures) | 17 | 0 | 0 | 1.000 | 1.000 |
+| Core (46 fixtures) | 32 | 0 | 0 | 1.000 | 1.000 |
 | Challenge (5 fixtures) | 4 | 0 | 0 | 1.000 | 1.000 |
 | Field (6 fixtures) | 2 | 0 | 0 | 1.000 | 1.000 |
 
@@ -164,7 +171,7 @@ Fixture scores show the checks behave as designed and catch regressions; they ar
 
 - Text-level analysis, not a full TypeScript parser: some code shapes are not followed.
 - Reads SQL migrations, not the live database; dashboard-only policies are invisible.
-- Authorization, secrets, payments and abuse only. No XSS, SSRF, injection or general business-logic checks in the built-in rules.
+- Mostly authorization, secrets, payments and abuse. XSS, SSRF and open redirects only in their common Next.js shapes; no injection or general business-logic checks. Race conditions (double-spending credits or coupons) are left to the skill's review step, not a rule.
 - Next.js + Supabase only.
 
 Read [docs/limitations.md](docs/limitations.md) before relying on a clean result.
@@ -172,6 +179,7 @@ Read [docs/limitations.md](docs/limitations.md) before relying on a clean result
 ## Roadmap
 
 - More code shapes in the tracer (`.or()`, query builders in variables), driven by new failing fixtures.
+- A rule for check-then-act races on credits, coupons and stock, once it can be made precise enough.
 - Read `supabase/config.toml` (`verify_jwt`, exposed schemas) and SQL views.
 - Fixtures based on real, already-public and fixed vulnerabilities, with permission.
 - Measured runs of the full agent workflow, not only the triage tool.

@@ -4,31 +4,35 @@ VibeShield 0.1.0, built-in checks only (no external scanners). Regenerate with `
 
 ## Core suite
 
-Core suite: 15 vulnerable and 15 secure fixtures, written together with the checks.
+Core suite: 23 vulnerable and 23 secure fixtures, written together with the checks.
 
 | Metric | Value |
 |---|---|
-| True positives | 17 |
+| True positives | 32 |
 | False positives | 0 |
 | False negatives | 0 |
 | Precision | 1.000 |
 | Recall | 1.000 |
-| Secure fixtures with any false positive | 0 of 15 |
+| Secure fixtures with any false positive | 0 of 23 |
 
 ### Coverage by category
 
 | Category | Expected | Detected |
 |---|---|---|
 | abuse | 1 | 1 |
+| auth | 5 | 5 |
 | authentication | 3 | 3 |
+| authz | 5 | 5 |
 | cross-tenant | 1 | 1 |
 | identity | 1 | 1 |
 | idor | 2 | 2 |
 | payments | 2 | 2 |
-| rls | 2 | 2 |
+| rls | 4 | 4 |
 | rpc | 1 | 1 |
 | secrets | 3 | 3 |
-| storage | 1 | 1 |
+| ssrf | 1 | 1 |
+| storage | 2 | 2 |
+| xss | 1 | 1 |
 
 ### Per fixture
 
@@ -49,6 +53,14 @@ Core suite: 15 vulnerable and 15 secure fixtures, written together with the chec
 | s13-publishable-key-only | secure | 0 | 0 | 0 | 0 | - |
 | s14-rate-limited-ai-route | secure | 0 | 0 | 0 | 0 | - |
 | s15-no-semicolons-owner-filter | secure | 0 | 0 | 0 | 0 | - |
+| s16-escaped-html | secure | 0 | 0 | 0 | 0 | - |
+| s17-allowlisted-fetch | secure | 0 | 0 | 0 | 0 | - |
+| s18-safe-next-path | secure | 0 | 0 | 0 | 0 | - |
+| s19-signed-url-stored-path | secure | 0 | 0 | 0 | 0 | - |
+| s20-app-metadata-role | secure | 0 | 0 | 0 | 0 | - |
+| s21-cron-secret-required | secure | 0 | 0 | 0 | 0 | - |
+| s22-policy-tightened-later | secure | 0 | 0 | 0 | 0 | - |
+| s23-app-metadata-role-policy | secure | 0 | 0 | 0 | 0 | - |
 | v01-missing-rls | vulnerable | 1 | 1 | 0 | 0 | - |
 | v02-permissive-policy | vulnerable | 1 | 1 | 0 | 0 | - |
 | v03-idor-cross-file | vulnerable | 1 | 1 | 0 | 0 | - |
@@ -64,6 +76,14 @@ Core suite: 15 vulnerable and 15 secure fixtures, written together with the chec
 | v13-openai-key-in-browser | vulnerable | 1 | 1 | 0 | 0 | - |
 | v14-ai-route-no-ratelimit | vulnerable | 1 | 1 | 0 | 0 | - |
 | v15-no-semicolons-idor | vulnerable | 1 | 1 | 0 | 0 | - |
+| v16-stored-xss | vulnerable | 1 | 1 | 0 | 0 | - |
+| v17-ssrf-fetch-url | vulnerable | 1 | 1 | 0 | 0 | - |
+| v18-open-redirect-next | vulnerable | 2 | 2 | 0 | 0 | - |
+| v19-signed-url-client-path | vulnerable | 1 | 1 | 0 | 0 | - |
+| v20-metadata-role-admin | vulnerable | 2 | 2 | 0 | 0 | - |
+| v21-cron-secret-optional | vulnerable | 3 | 3 | 0 | 0 | - |
+| v22-policy-loosened-later | vulnerable | 2 | 2 | 0 | 0 | - |
+| v23-metadata-role-policy | vulnerable | 3 | 3 | 0 | 0 | - |
 
 ## Challenge suite
 

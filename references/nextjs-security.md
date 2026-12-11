@@ -57,3 +57,19 @@ Anything prefixed `NEXT_PUBLIC_` is inlined into the JavaScript bundle at build 
 ## Rate limits on costly endpoints (VS-RATE-001)
 
 An AI route or an email or SMS route without a limit lets one person spend the owner's money: a loop calling `/api/generate` with the largest model, or a contact form that sends a thousand emails. Look for a limiter on the same path (`@upstash/ratelimit`, a database counter, a credits check that runs before the provider call) or in `middleware.ts` with a matcher that covers the route. A platform limit (Vercel Firewall, an API gateway) does not show in the code, so ask before you clear it. Also check that the client cannot pick the model or `max_tokens`.
+
+## VS-AUTH-004: secret check skipped when it is missing
+
+`if (header && header !== process.env.CRON_SECRET) return 401` lets a request with no header straight through, and `if (secret) { ...compare... }` does the same when the environment variable was never set (`Deno.env.get('X') ?? ''`). Both look like protection. The safe shape rejects unless the header is present, the secret is configured and the two match: `if (!secret || header !== `Bearer ${secret}`) return 401`. The "secret not configured" variant is reported at medium: confirm whether the variable is set in every environment before you raise it.
+
+## VS-XSS-001: raw HTML
+
+`dangerouslySetInnerHTML={{ __html: value }}` with a value a user wrote (a bio, a comment, a product description saved by a seller) runs their script in every viewer's session. Markdown rendered with `marked` or `remark-html` without sanitizing is the same bug. Safe shapes: render the text as a child (`{value}`), or pass it through DOMPurify (`isomorphic-dompurify` on the server) or `sanitize-html` first. A hand-written `replace(/</g, '&lt;')` that escapes `<`, `>`, `&` and `"` is fine; one that only strips `<script>` is not.
+
+## VS-SSRF-001: server fetches a URL the caller chooses
+
+A route that does `fetch(body.url)` (link previews, "import from URL", webhooks the user configures, image proxies) can be pointed at `http://169.254.169.254/`, `http://localhost:54321` or internal services. Safe shapes: an allow-list of hosts checked on the parsed `URL` before the request, or a fixed base URL with only a path or ID from the request. Checking `startsWith('https://')` does not help. Confirm that redirects are not followed to a new host (`redirect: 'manual'`).
+
+## VS-REDIRECT-001: redirect target from the request
+
+`redirect(searchParams.get('next'))` after sign-in sends users to any site the link names, which makes phishing links look like your domain, and in OAuth callbacks can leak the code. Safe shape: accept only a path that starts with a single `/`, not `//` or `/\`, or build `new URL(next, origin)` and check that its origin equals yours.

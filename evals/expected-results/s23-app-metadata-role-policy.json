@@ -1,0 +1,6 @@
+{
+  "fixture": "s23-app-metadata-role-policy",
+  "vulnerable": false,
+  "description": "Teacher access comes from app_metadata; the sign-up trigger copies a metadata account_type only after limiting it to 'student' or 'parent'.",
+  "expected": []
+}

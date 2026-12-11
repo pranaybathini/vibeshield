@@ -1,0 +1,6 @@
+{
+  "fixture": "s20-app-metadata-role",
+  "vulnerable": false,
+  "description": "The same staff and admin checks read the role from app_metadata; user_metadata is still read for the display name, a self-chosen title and an onboarding redirect.",
+  "expected": []
+}

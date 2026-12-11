@@ -19,7 +19,8 @@ VibeShield is a triage tool. Read this before relying on a clean result.
 ## Coverage
 
 - Next.js and Supabase only. Other frameworks and backends are not supported.
-- Authorization-focused. XSS, SSRF, injection, CSRF, headers and general business logic are not checked by the built-in rules (Semgrep, if installed, covers some of these).
+- Authorization-focused. XSS, SSRF and open redirects are covered only in the common Next.js shapes (`dangerouslySetInnerHTML`, `fetch(url)`, `redirect(next)`). Injection, CSRF, headers and general business logic are not checked by the built-in rules (Semgrep, if installed, covers some of these).
+- No rule for race conditions. Double-spending credits, coupons or stock needs the second statement read in context; the skill walks through it in `references/race-conditions.md`.
 
 ## Evaluation
 

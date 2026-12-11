@@ -1,0 +1,11 @@
+{
+  "fixture": "v16-stored-xss",
+  "vulnerable": true,
+  "description": "Comments are rendered through a hand-written markdown helper that never escapes HTML, so any member can store a script.",
+  "expected": [
+    {
+      "rule_id": "VS-XSS-001",
+      "file": "app/posts/[slug]/page.tsx"
+    }
+  ]
+}

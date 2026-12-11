@@ -1,0 +1,6 @@
+{
+  "fixture": "s17-allowlisted-fetch",
+  "vulnerable": false,
+  "description": "Link previews are fetched only for HTTPS URLs whose host is on an allowlist; the repo route only puts request values in the path.",
+  "expected": []
+}

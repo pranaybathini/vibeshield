@@ -26,7 +26,7 @@ SIGNATURE_RE = re.compile(
     r"constructEvent\s*\(|verifySignature|timingSafeEqual|verifyWebhook|"
     r"headers\.get\(\s*['\"][\w-]*signature|"
     # A shared secret from the environment compared with the request (cron and webhook callers).
-    r"(?:!==?|===?)\s*`?(?:Bearer\s*)?(?:\$\{\s*)?(?:Deno\.env\.get\(\s*['\"]|process\.env\.)\w*(?:SECRET|TOKEN|SERVICE_ROLE)|"
+    r"(?:!==?|===?)\s*`?(?:Bearer\s*)?(?:\$\s*\{?\s*)?(?:Deno\.env\.get\(\s*['\"]|process\.env\.)\w*(?:SECRET|TOKEN|SERVICE_ROLE)|"
     r"(?:Deno\.env\.get\(\s*['\"]|process\.env\.)\w*(?:SECRET|TOKEN)\w*['\"]?\s*\)?\s*(?:!==?|===?)",
     re.I,
 )
@@ -233,7 +233,7 @@ class Tracer:
         secret_source = sf.text if sf.kind == "edge-function" else body
         for m in _SECRET_ENV_ASSIGN_RE.finditer(secret_source):
             if re.search(
-                rf"(?:!==?|===?)\s*`?(?:Bearer\s*)?(?:\$\{{\s*)?{m.group(1)}\b|\b{m.group(1)}\s*(?:!==?|===?)", body
+                rf"(?:!==?|===?)\s*`?(?:Bearer\s*)?(?:\$\s*\{{?\s*)?{m.group(1)}\b|\b{m.group(1)}\s*(?:!==?|===?)", body
             ):
                 flow.signature_checks.append(
                     (sf.rel, sf.lines.line_of(m.start()) if secret_source is sf.text else line(m.start()))

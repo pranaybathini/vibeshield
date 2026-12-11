@@ -355,5 +355,131 @@ RULES: dict[str, Rule] = {
                 "https://upstash.com/docs/redis/sdks/ratelimit-ts/overview",
             ),
         ),
+        Rule(
+            "VS-XSS-001",
+            "User content rendered as raw HTML",
+            "xss",
+            "high",
+            "A component passes HTML built from stored or request-supplied text to "
+            "`dangerouslySetInnerHTML` (or sets `innerHTML`) without escaping it first, often "
+            "through a hand-written markdown or formatting helper.",
+            "An attacker saves text such as `<img src=x onerror=...>` or a `javascript:` link in a "
+            "field other people view. The browser of every viewer runs the script with their session.",
+            "Account takeover through stolen sessions, actions performed as the victim, and "
+            "defacement of shared pages.",
+            "Render user text as React children, or sanitize the HTML with a maintained library such "
+            "as DOMPurify (or `sanitize-html` on the server) and allow only http, https and mailto links.",
+            "Save `<img src=x onerror=alert(document.domain)>` in the field and open the page as "
+            "another user; no dialog should appear and the markup should show as text.",
+            (
+                "CWE-79",
+                "OWASP Top 10 A03:2021 Injection",
+                "https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html",
+            ),
+        ),
+        Rule(
+            "VS-SSRF-001",
+            "Server fetches a URL the caller chooses",
+            "ssrf",
+            "high",
+            "A route handler, server action or Edge Function passes a URL taken from the request "
+            "to `fetch` (or an HTTP client) without restricting the host, so the server makes the "
+            "request on the caller's behalf.",
+            "The attacker submits `http://169.254.169.254/latest/meta-data/` or an internal service "
+            "address, or a public URL that redirects there, and reads the response through the app.",
+            "Access to cloud metadata credentials and internal services, and use of your server to "
+            "attack or scan other hosts.",
+            "Allow only the hosts the feature needs, resolve the hostname and refuse private, "
+            "loopback and link-local addresses, set `redirect: 'manual'` and re-check each hop, and "
+            "do not echo the upstream body back unless needed.",
+            "Submit `http://127.0.0.1:` plus a local port and `http://169.254.169.254/`; both "
+            "should be refused before any request leaves the server.",
+            ("CWE-918", "OWASP Top 10 A10:2021 Server-Side Request Forgery"),
+        ),
+        Rule(
+            "VS-REDIRECT-001",
+            "Redirect target taken from the request",
+            "auth",
+            "medium",
+            "A sign-in callback or route redirects to a `next`, `redirect` or `returnTo` value from "
+            "the query string, checked only with `startsWith('/')` or not at all. Values such as "
+            "`//evil.example` or `/\\evil.example` still leave the site.",
+            "The attacker sends a real sign-in link from your domain with `next=//evil.example`. "
+            "After signing in, the victim lands on a look-alike page that asks for their password "
+            "or payment details.",
+            "Credible phishing from your own domain; with OAuth flows it can also leak tokens.",
+            "Accept only paths that start with a single `/` and not `//` or `/\\`, or match the "
+            "value against a list of known paths, and build the target with `new URL(path, origin)` "
+            "then check that its origin is still yours.",
+            "Open the callback with `next=//example.com` and `next=https://example.com`; both "
+            "should land on your own home page.",
+            ("CWE-601",),
+        ),
+        Rule(
+            "VS-STORAGE-002",
+            "Signed URL created for a path the caller chooses",
+            "storage",
+            "high",
+            "The server checks access to one record but then creates a signed URL (or downloads "
+            "an object) with the service role for a storage path taken from the request, not the "
+            "path stored on that record.",
+            "The attacker requests a link for their own document while passing another user's "
+            "file path, and receives a working download link for it.",
+            "Any file in the bucket can be downloaded by any signed-in user.",
+            "Read the storage path from the database row the caller is allowed to see and ignore "
+            "any path in the request; keep per-user folders enforced by storage policies too.",
+            "As user B, request a signed URL for your own record with user A's file path and "
+            "confirm the server refuses or signs B's own file.",
+            ("CWE-639", OWASP_A01, "https://supabase.com/docs/guides/storage/serving/downloads"),
+        ),
+        Rule(
+            "VS-AUTH-003",
+            "Authorization trusts user-editable metadata",
+            "authz",
+            "high",
+            "A role or permission is read from `user_metadata` (`user.user_metadata.role`, "
+            "`raw_user_meta_data`, or `auth.jwt() -> 'user_metadata'` in a policy). Users can set "
+            "these fields themselves at sign-up or with `supabase.auth.updateUser`.",
+            "The attacker calls `supabase.auth.updateUser({ data: { role: 'admin' } })` with the "
+            "public key, signs in again and passes every check that reads that field.",
+            "Privilege escalation to admin, teacher or staff features and whatever data they reach.",
+            "Keep roles in a table users cannot write, or in `app_metadata` (only the service role "
+            "can change it), and read them from there in code and policies.",
+            "As a normal user, set `role` in user_metadata with updateUser and confirm the admin "
+            "page and policy still refuse you.",
+            ("CWE-269", OWASP_A01, "https://supabase.com/docs/guides/auth/managing-user-data"),
+        ),
+        Rule(
+            "VS-AUTH-004",
+            "Secret check skipped when the header is missing",
+            "auth",
+            "high",
+            "A cron, webhook or internal route compares a header with a secret only when the "
+            "header is present (for example `if (auth && auth !== secret)`), so a request without "
+            "the header passes.",
+            "The attacker calls the route with no Authorization header and runs the job: mass "
+            "emails, credit resets, data exports or whatever the route does with the service role.",
+            "Anyone on the internet can trigger the privileged job as often as they like.",
+            "Reject unless the header is present and equal: `if (auth !== `Bearer ${secret}`)` "
+            "with the secret required at start-up, ideally compared in constant time.",
+            "Call the route with no Authorization header and with a wrong one; both should get 401.",
+            ("CWE-287", "CWE-306"),
+        ),
+        Rule(
+            "VS-RLS-005",
+            "Later migration loosens an owner-scoped policy",
+            "rls",
+            "high",
+            "An earlier migration scoped this table's policy to the caller, but a later migration "
+            "drops or replaces it with one that no longer checks who the caller is, or adds a second "
+            "permissive policy that does not (permissive policies are OR-ed together).",
+            "A signed-in user, or anyone with the anon key, queries the table through the Data API "
+            "and receives rows the original policy hid.",
+            "Cross-user or cross-tenant data exposure that the earlier migration had prevented.",
+            "Keep the caller check in the new policy (for example add `and is_member(org_id)` or "
+            "`owner_id = (select auth.uid())`), or make extra conditions RESTRICTIVE.",
+            "As a user outside the owning tenant, select from the table and confirm no foreign rows come back.",
+            ("CWE-284", OWASP_A01, "https://supabase.com/docs/guides/database/postgres/row-level-security"),
+        ),
     )
 }

@@ -1,0 +1,11 @@
+{
+  "fixture": "v17-ssrf-fetch-url",
+  "vulnerable": true,
+  "description": "The link-preview route fetches whatever URL a signed-in user posts, so the server can be pointed at internal addresses.",
+  "expected": [
+    {
+      "rule_id": "VS-SSRF-001",
+      "file": "lib/preview.ts"
+    }
+  ]
+}

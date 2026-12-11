@@ -1,0 +1,19 @@
+{
+  "fixture": "v23-metadata-role-policy",
+  "vulnerable": true,
+  "description": "Teacher access comes from user_metadata in a policy and a SECURITY DEFINER helper, and the sign-up trigger copies the metadata role into profiles.role.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTH-003",
+      "file": "supabase/migrations/20260301000000_profiles.sql"
+    },
+    {
+      "rule_id": "VS-AUTH-003",
+      "file": "supabase/migrations/20260302000000_grades.sql"
+    },
+    {
+      "rule_id": "VS-AUTH-003",
+      "file": "supabase/migrations/20260302000000_grades.sql"
+    }
+  ]
+}

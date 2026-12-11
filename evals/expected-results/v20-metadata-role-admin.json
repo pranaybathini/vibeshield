@@ -1,0 +1,15 @@
+{
+  "fixture": "v20-metadata-role-admin",
+  "vulnerable": true,
+  "description": "Staff and admin checks on the server read the role from user_metadata, which any user can set with auth.updateUser(); a helper gates a page and a server action, and a route destructures the role directly.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTH-003",
+      "file": "lib/auth/roles.ts"
+    },
+    {
+      "rule_id": "VS-AUTH-003",
+      "file": "app/api/admin/export/route.ts"
+    }
+  ]
+}

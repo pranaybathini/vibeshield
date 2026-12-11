@@ -85,6 +85,18 @@ Also check that it sets `search_path` (for example `set search_path = ''`) so a 
 
 A definer function that takes a user ID argument and returns that user's data (`get_plan(p_user_id)`) leaks it to anyone who guesses or learns the ID. Prefer reading `auth.uid()` inside the function over accepting the ID.
 
+## VS-STORAGE-002: signed URL for a path the caller chooses
+
+`supabase.storage.from('docs').createSignedUrl(body.path, 60)` with the service-role client signs any file in the bucket: the caller only needs to guess or list another user's path. Safe shapes: read the path from a row the caller owns (`select file_path from documents where id = $1 and user_id = auth.uid()`), or build it from the verified user ID (`${user.id}/${name}`) and reject `..`. With the user's own client, storage policies apply and the finding does not hold.
+
+## VS-AUTH-003: roles in user_metadata
+
+`user_metadata` (`raw_user_meta_data` in SQL) is set by the user: `supabase.auth.updateUser({ data: { role: 'admin' } })` works from the browser with the anon key. Any decision on `user.user_metadata.role`, `is_admin`, `plan` or `tier`, in code, in a policy (`auth.jwt() -> 'user_metadata'`), in a helper function or in a trigger that copies it into `profiles.role`, can be granted by the user to themselves. Use `app_metadata` (only the service role can write it) or a column the user cannot update. Display-only uses (a name, an avatar) are fine.
+
+## VS-RLS-005: a later migration loosens a policy
+
+Migrations run in order, and permissive policies are OR-ed together. A later `create policy ... using (true)` on a table that an earlier migration scoped to `auth.uid() = user_id` opens every row, even though the first policy is still there; a `drop policy` followed by a looser `create policy` replaces it outright. Read the policies in their final state: list every policy left on the table after the last migration, for each command. A later policy that only denies (`using (false)`) or adds a deliberately public view of flagged rows (`published = true`) is not reported.
+
 ## Edge Functions
 
 Every function in `supabase/functions/<name>/index.ts` is a public HTTPS endpoint. With `verify_jwt = true` (the default) the gateway accepts any valid project JWT, and the public anon key is one. So `verify_jwt` proves the caller knows the anon key, nothing more.

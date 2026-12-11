@@ -1,0 +1,6 @@
+{
+  "fixture": "s19-signed-url-stored-path",
+  "vulnerable": false,
+  "description": "The download route signs the storage path stored on the document row the caller owns, not anything from the request.",
+  "expected": []
+}

@@ -1,0 +1,11 @@
+{
+  "fixture": "v19-signed-url-client-path",
+  "vulnerable": true,
+  "description": "The download route checks that the caller owns the document, then signs the storage path sent in the request body with the service role.",
+  "expected": [
+    {
+      "rule_id": "VS-STORAGE-002",
+      "file": "app/api/documents/[id]/download/route.ts"
+    }
+  ]
+}

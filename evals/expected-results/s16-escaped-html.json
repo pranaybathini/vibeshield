@@ -1,0 +1,6 @@
+{
+  "fixture": "s16-escaped-html",
+  "vulnerable": false,
+  "description": "The same comment renderer escapes the text before adding markdown tags; JSON-LD and the theme script use fixed data.",
+  "expected": []
+}

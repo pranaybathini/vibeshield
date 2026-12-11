@@ -1,0 +1,6 @@
+{
+  "fixture": "s22-policy-tightened-later",
+  "vulnerable": false,
+  "description": "A prototype using (true) policy is dropped for owner-scoped ones; later seller policies tie the shop to the row and to auth.uid(), plus an intended active-shops listing.",
+  "expected": []
+}
