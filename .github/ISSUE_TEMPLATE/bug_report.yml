@@ -1,0 +1,47 @@
+name: Bug report
+description: VibeShield crashed, missed a real issue, or flagged safe code.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not report security vulnerabilities in VibeShield here. See SECURITY.md.
+        Do not paste real keys, tokens or private code. A minimal, made-up example is best.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of problem
+      options:
+        - Missed vulnerability (false negative)
+        - Flagged safe code (false positive)
+        - Crash or error
+        - Wrong or unclear report text
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: VibeShield version
+      description: Output of `python3 scripts/vibeshield.py --version`
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Minimal example
+      description: The smallest code and SQL that shows the problem.
+      render: typescript
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Python version, operating system, and the agent you used, if any.

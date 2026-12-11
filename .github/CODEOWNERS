@@ -1,0 +1,5 @@
+# Default owner for everything in the repository.
+*           @pranaybathini
+
+# Changes to CI, workflows and repository configuration need the maintainer.
+/.github/   @pranaybathini

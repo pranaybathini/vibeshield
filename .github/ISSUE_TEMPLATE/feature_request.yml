@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a new check, stack, or improvement.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What security mistake or workflow gap should VibeShield handle?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: A minimal, made-up example of vulnerable code and its safe version.
+      render: typescript
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What should VibeShield report, and how would you tell a real issue from safe code?
