@@ -24,12 +24,19 @@ AUTH_VERIFIED_RE = re.compile(
 AUTH_SESSION_RE = re.compile(r"\.auth\.getSession\s*\(")
 SIGNATURE_RE = re.compile(
     r"constructEvent\s*\(|verifySignature|timingSafeEqual|verifyWebhook|"
-    r"headers\.get\(\s*['\"][\w-]*signature",
+    r"headers\.get\(\s*['\"][\w-]*signature|"
+    # A shared secret from the environment compared with the request (cron and webhook callers).
+    r"(?:!==?|===?)\s*`?(?:Bearer\s*)?(?:\$\{\s*)?(?:Deno\.env\.get\(\s*['\"]|process\.env\.)\w*(?:SECRET|TOKEN|SERVICE_ROLE)|"
+    r"(?:Deno\.env\.get\(\s*['\"]|process\.env\.)\w*(?:SECRET|TOKEN)\w*['\"]?\s*\)?\s*(?:!==?|===?)",
+    re.I,
+)
+_SECRET_ENV_ASSIGN_RE = re.compile(
+    r"(?:const|let)\s+(\w+)\s*=\s*(?:Deno\.env\.get\(\s*['\"]|process\.env\.)\w*(?:SECRET|TOKEN|SERVICE_ROLE)",
     re.I,
 )
 SOURCE_RE = re.compile(
     r"searchParams|\.json\s*\(\s*\)|formData|\.formData\s*\(|req(?:uest)?\.query|"
-    r"req(?:uest)?\.body|\bparams\b|\.nextUrl"
+    r"req(?:uest)?\.body|\bparams\b|\.nextUrl|req(?:uest)?\.url\b"
 )
 _ASSIGN_RE = re.compile(r"(?:const|let|var)\s+(\{[^=;]*?\}|\[[^=;]*?\]|\w+)\s*(?::\s*[^=;]+?)?=(?!=|>)\s*([^;]+)")
 _QUERY_RE = re.compile(r"\b(\w+)\s*(\(\s*\))?\s*\)?\s*\.from\(\s*['\"](\w+)['\"]\s*\)")
@@ -54,6 +61,21 @@ _KEYWORDS = {
     "import",
     "require",
 }
+
+
+_MATCH_OBJECT_RE = re.compile(r"\.match\(\s*\{([^}]*)\}\s*\)")
+
+
+def _match_object_filters(chain: str) -> list[tuple[str, str]]:
+    """`.match({ id, user_id: uid })` filters as (column, expression) pairs."""
+    pairs: list[tuple[str, str]] = []
+    for m in _MATCH_OBJECT_RE.finditer(chain):
+        for part in split_top_level(m.group(1)):
+            key, _, value = part.partition(":")
+            key = key.strip().strip("'\"")
+            if re.fullmatch(r"\w+", key):
+                pairs.append((key, value.strip() or key))
+    return pairs
 
 
 def lhs_names(lhs: str) -> list[str]:
@@ -175,6 +197,14 @@ class Tracer:
             flow.session_auth.append((sf.rel, line(m.start())))
         for m in SIGNATURE_RE.finditer(body):
             flow.signature_checks.append((sf.rel, line(m.start())))
+        secret_source = sf.text if sf.kind == "edge-function" else body
+        for m in _SECRET_ENV_ASSIGN_RE.finditer(secret_source):
+            if re.search(
+                rf"(?:!==?|===?)\s*`?(?:Bearer\s*)?(?:\$\{{\s*)?{m.group(1)}\b|\b{m.group(1)}\s*(?:!==?|===?)", body
+            ):
+                flow.signature_checks.append(
+                    (sf.rel, sf.lines.line_of(m.start()) if secret_source is sf.text else line(m.start()))
+                )
 
         for m in _ASSIGN_RE.finditer(body):
             names = lhs_names(m.group(1))
@@ -207,6 +237,7 @@ class Tracer:
             end = body.find(";", m.end())
             chain = body[m.start() : end if end != -1 else len(body)]
             filters = [(f.group(2), f.group(3).strip()) for f in _FILTER_RE.finditer(chain)]
+            filters += _match_object_filters(chain)
             query = Query(
                 file=sf.rel,
                 line=line(m.start()),
@@ -280,6 +311,7 @@ def entry_points(project: Project) -> list[tuple[FunctionDef, set[str]]]:
                 or kind == "action"
                 or (kind == "pages-api" and fn.default_export)
                 or (kind == "server-component" and fn.default_export)
+                or (kind == "edge-function" and fn.default_export)
             ):
                 entries.append((fn, set(fn.params)))
     return entries

@@ -123,6 +123,7 @@ def run_audit(root: Path, scanners: list[str] | None = None) -> AuditResult:
     findings: list[Finding] = []
     findings += checks.check_rls(sql, access)
     findings += checks.check_storage(sql)
+    findings += checks.check_privileged_columns(sql)
     findings += checks.check_rpc(sql)
     findings += checks.check_keys(project, inv.env_files)
     findings += checks.check_client_imports_admin(project, tracer)

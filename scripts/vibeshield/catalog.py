@@ -59,6 +59,49 @@ RULES: dict[str, Rule] = {
             ("CWE-639", OWASP_A01, "https://supabase.com/docs/guides/database/postgres/row-level-security"),
         ),
         Rule(
+            "VS-RLS-003",
+            "Row owner can write a column that grants privileges or paid features",
+            "rls",
+            "critical",
+            "An UPDATE (or INSERT) policy lets the owner write their own row, and the role "
+            "`authenticated` holds table-wide UPDATE. RLS decides which rows a user may change, "
+            "never which columns, so a column such as is_admin, role or is_pro on that row is "
+            "writable by its owner unless a column grant or a trigger says otherwise.",
+            "A signed-in user runs `supabase.from('<table>').update({ is_admin: true }).eq('id', "
+            "<their id>)` from the browser console. The policy passes because it is their row.",
+            "Privilege escalation to whatever the column controls: admin-only policies and "
+            "functions, or paid features without paying.",
+            "Move privileged flags to a table the client cannot write (for example `user_roles` "
+            "with no client UPDATE policy), or restrict the grant: `revoke update on <table> "
+            "from authenticated; grant update (display_name, avatar_url) on <table> to "
+            "authenticated;`. A BEFORE UPDATE trigger that rejects changes to the column when "
+            "`auth.role() <> 'service_role'` also works.",
+            "As an ordinary user, PATCH /rest/v1/<table>?id=eq.<your id> with the privileged "
+            "column set and confirm Postgres returns a permission error (42501).",
+            (
+                "CWE-269",
+                "CWE-915",
+                OWASP_A01,
+                "https://supabase.com/docs/guides/database/postgres/column-level-security",
+            ),
+        ),
+        Rule(
+            "VS-RLS-004",
+            "Table is readable by everyone; confirm every column is meant to be public",
+            "rls",
+            "low",
+            "A SELECT policy deliberately opens rows to every caller (its name or a visibility "
+            "flag says so). RLS filters rows, not columns, so every column on a visible row is "
+            "returned, including ones the UI never shows.",
+            "Anyone with the anon key requests /rest/v1/<table>?select=* and reads columns the "
+            "product never displays, such as email, phone or internal notes.",
+            "Exposure of whichever columns were not meant to be public.",
+            "Keep public columns in this table and move private ones to a separate owner-only "
+            "table, or expose a view with only the public columns.",
+            "Request /rest/v1/<table>?select=* with the anon key and review every returned column.",
+            ("CWE-200", "https://supabase.com/docs/guides/database/postgres/row-level-security"),
+        ),
+        Rule(
             "VS-AUTHZ-001",
             "Object fetched by a client-supplied ID without an ownership check (IDOR)",
             "idor",
@@ -109,14 +152,16 @@ RULES: dict[str, Rule] = {
             "Privileged server entry point performs no authentication",
             "authentication",
             "critical",
-            "A route handler or server action uses a Supabase client that bypasses RLS but never "
-            "verifies who is calling it. Server actions and route handlers are public HTTP "
-            "endpoints even when the UI hides them.",
+            "A route handler, server action or Supabase Edge Function uses a client that "
+            "bypasses RLS but never verifies who is calling it. Server actions, route handlers "
+            "and Edge Functions are public HTTP endpoints even when the UI hides them; an Edge "
+            "Function accepts the public anon key as its bearer token by default.",
             "An attacker calls the endpoint or server action directly (no UI needed) and "
             "performs the privileged operation.",
             "Unauthenticated access to privileged reads or writes.",
             "Call `supabase.auth.getUser()` at the start of the handler, reject anonymous callers, "
-            "and check the caller's role or ownership on the server.",
+            "and check the caller's role or ownership on the server. For a function meant for "
+            "cron or webhooks only, compare a shared secret from the environment in constant time.",
             "Call the endpoint without a session cookie and confirm it returns 401.",
             ("CWE-306", "CWE-602", OWASP_A01),
         ),
@@ -174,8 +219,9 @@ RULES: dict[str, Rule] = {
             "auth.uid() or a role.",
             "Any client calls /rest/v1/rpc/<function> with arbitrary arguments, for example another user's ID.",
             "Whatever the function reads or changes is open to every client.",
-            "Check `auth.uid()` inside the function, use SECURITY INVOKER where possible, "
-            "or revoke execute from anon and authenticated.",
+            "Use SECURITY INVOKER where possible. Otherwise check `auth.uid()` inside the "
+            "function, pin `set search_path = ''`, and for maintenance jobs run `revoke execute "
+            "on function <name> from public, anon, authenticated`.",
             "Call the RPC as an unrelated user with someone else's IDs and confirm it raises an error.",
             ("CWE-862", OWASP_A01, "https://supabase.com/docs/guides/database/functions"),
         ),

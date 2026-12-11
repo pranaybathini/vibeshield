@@ -9,14 +9,38 @@ from collections.abc import Iterable
 
 from vibeshield.catalog import RULES
 from vibeshield.flow import SERVICE_KEY_RE, Flow, Tracer, entry_points
-from vibeshield.jsmodel import Project
+from vibeshield.jsmodel import Project, SourceFile
 from vibeshield.model import Finding, Location
-from vibeshield.sqlmodel import OWNER_COLUMNS, TENANT_COLUMNS, SqlModel
+from vibeshield.sqlmodel import (
+    BILLING_COLUMN_RE,
+    OWNER_COLUMNS,
+    PRIVILEGE_COLUMN_RE,
+    PUBLIC_INTENT_RE,
+    STATUS_COLUMN_RE,
+    TENANT_COLUMNS,
+    Policy,
+    SqlModel,
+    Table,
+    uid_columns,
+)
 from vibeshield.textutil import redact
 
 _JWT_RE = re.compile(r"eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}")
 _SECRET_KEY_RE = re.compile(r"sb_secret_[\w-]{16,}")
 _ID_COLUMN_RE = re.compile(r"id|\w+_id|slug|uuid")
+# Roles a Data API request can run as. Policies for other roles (service_role,
+# supabase_auth_admin used by auth hooks) are not reachable from a client.
+_CLIENT_ROLES = {"public", "anon", "authenticated"}
+_AUTH_ONLY_RE = re.compile(
+    r"^\(*\s*(?:auth\.role\(\)\s*=\s*'authenticated'(?:::text)?|auth\.uid\(\)\s+is\s+not\s+null|true)\s*\)*$",
+    re.I,
+)
+_VISIBILITY_RE = re.compile(
+    r"\b(is_public|public|published|is_published|visibility|is_visible|visible|shared|is_shared|"
+    r"is_default|is_active|active|status|listed|is_listed)\b",
+    re.I,
+)
+_IDENTITY_TABLE_RE = re.compile(r"profile|user|account|member|customer|subscriber|staff|employee", re.I)
 _PUBLIC_SERVICE_ENV_RE = re.compile(r"NEXT_PUBLIC_\w*(?:SERVICE_ROLE|SERVICE_KEY|SECRET_KEY)\w*")
 
 
@@ -87,7 +111,7 @@ def check_rls(sql: SqlModel, client_access: dict[str, list[Location]]) -> list[F
             continue
         owner_cols = table.owner_columns() + table.tenant_columns()
         for policy in sql.policies_for(table.name):
-            if not policy.permissive or policy.roles == ["service_role"]:
+            if not policy.permissive or not set(policy.roles) & _CLIENT_ROLES:
                 continue
             exprs = []
             if policy.command in {"select", "update", "delete", "all"}:
@@ -99,23 +123,170 @@ def check_rls(sql: SqlModel, client_access: dict[str, list[Location]]) -> list[F
             weak = [(label, expr) for label, expr in exprs if not sql.is_restrictive(expr)]
             if not weak:
                 continue
+            if policy.command == "select":
+                public = _public_read(table, policy)
+                if public:
+                    findings.append(public)
+                    continue
             shown = ", ".join(f"{label} ({expr if expr is not None else 'missing'})" for label, expr in weak)
+            evidence = [
+                f'Policy "{policy.name}" on {table.qualified} for {policy.command.upper()} '
+                f"to {', '.join(policy.roles)}: {shown}.",
+                f"Table {table.qualified} has ownership column(s): {', '.join(owner_cols)}.",
+            ] + [f"Queried with a user-scoped client at {loc}" for loc in reach]
+            auth_only = policy.command == "select" and all(
+                expr is not None and _AUTH_ONLY_RE.match(expr.strip()) for _, expr in weak
+            )
+            if auth_only:
+                findings.append(
+                    make(
+                        "VS-RLS-002",
+                        [Location(policy.file, policy.line, f"policy {policy.name}"), *reach],
+                        evidence,
+                        classification="Likely",
+                        confidence="low",
+                        severity="medium",
+                        preconditions=[
+                            "The rows are private to their owner. Shared data such as a chat "
+                            "room or team feed is meant to be readable by every member; if so, "
+                            "scope the policy to membership rather than to any signed-in user.",
+                        ],
+                        title=f"Every signed-in user can read all rows of `{table.name}`",
+                    )
+                )
+                continue
             findings.append(
                 make(
                     "VS-RLS-002",
                     [Location(policy.file, policy.line, f"policy {policy.name}"), *reach],
-                    [
-                        f'Policy "{policy.name}" on {table.qualified} for {policy.command.upper()} '
-                        f"to {', '.join(policy.roles)}: {shown}.",
-                        f"Table {table.qualified} has ownership column(s): {', '.join(owner_cols)}.",
-                    ]
-                    + [f"Queried with a user-scoped client at {loc}" for loc in reach],
+                    evidence,
                     classification="Likely",
                     confidence="high",
                     preconditions=[f"Caller holds a valid session for role(s): {', '.join(policy.roles)}."],
                     title=f'Policy "{policy.name}" on `{table.name}` is not owner-scoped',
                 )
             )
+    return findings
+
+
+def _public_read(table: Table, policy: Policy) -> Finding | None:
+    """A SELECT policy that is public on purpose: say so, and list what it exposes."""
+    expr = (policy.using or "").strip()
+    by_name = PUBLIC_INTENT_RE.search(policy.name) and re.fullmatch(r"\(*\s*true\s*\)*", expr, re.I)
+    by_flag = expr and not re.search(r"auth\.", expr) and _VISIBILITY_RE.search(expr)
+    if not (by_name or by_flag):
+        return None
+    columns = [c.name for c in table.columns]
+    reason = (
+        f'The policy name "{policy.name}" states the rows are public.'
+        if by_name
+        else f"The policy filters on a visibility column: ({expr})."
+    )
+    return make(
+        "VS-RLS-004",
+        [Location(policy.file, policy.line, f"policy {policy.name}")],
+        [
+            reason,
+            f"Every column of a visible row is returned: {', '.join(columns)}.",
+        ],
+        classification="Confirmed",
+        confidence="high",
+        kind="improvement",
+        title=f"`{table.name}` is publicly readable; review its columns",
+    )
+
+
+def _guarded_columns(sql: SqlModel, table: Table) -> set[str]:
+    """Columns that a BEFORE trigger on the table inspects or resets."""
+    guarded: set[str] = set()
+    for trig in sql.triggers:
+        if trig.table != table.name or trig.timing != "before" or not re.search(r"update|insert", trig.events):
+            continue
+        func = sql.functions.get(trig.function)
+        if not func:
+            continue
+        for col in table.columns:
+            if re.search(rf"\b(new|old)\.{re.escape(col.name)}\b", func.body, re.I):
+                guarded.add(col.name)
+    return guarded
+
+
+def check_privileged_columns(sql: SqlModel) -> list[Finding]:
+    findings: list[Finding] = []
+    for table in sql.tables.values():
+        if table.schema != "public" or not table.rls_enabled:
+            continue
+        identity_table = bool(_IDENTITY_TABLE_RE.search(table.name))
+        sensitive = [
+            c.name
+            for c in table.columns
+            if PRIVILEGE_COLUMN_RE.fullmatch(c.name)
+            or (identity_table and (STATUS_COLUMN_RE.fullmatch(c.name) or BILLING_COLUMN_RE.fullmatch(c.name)))
+        ]
+        if not sensitive:
+            continue
+        guarded = _guarded_columns(sql, table)
+        write_policies = sorted(
+            sql.policies_for(table.name), key=lambda p: {"update": 0, "all": 1, "insert": 2}.get(p.command, 3)
+        )
+        for policy in write_policies:
+            if not policy.permissive or not ({"authenticated", "public"} & set(policy.roles)):
+                continue
+            if policy.command not in {"update", "insert", "all"}:
+                continue
+            gate = policy.check if policy.check is not None else policy.using
+            owner = uid_columns(policy.using if policy.command != "insert" else policy.check)
+            if not owner or not gate:
+                continue
+            command = "insert" if policy.command == "insert" else "update"
+            if table.role_can_update_all_columns("authenticated") or command == "insert":
+                writable = set(sensitive)
+                if command == "insert" and "insert" in table.column_grants:
+                    writable &= table.column_grants["insert"]
+            else:
+                writable = set(sensitive) & table.column_grants.get("update", set())
+            writable = {c for c in writable if c not in guarded and not re.search(rf"\b{re.escape(c)}\b", gate, re.I)}
+            if not writable:
+                continue
+            critical = sorted(c for c in writable if PRIVILEGE_COLUMN_RE.fullmatch(c))
+            cols = critical + sorted(writable - set(critical))
+            users = [
+                p.name
+                for p in sql.policies
+                if p is not policy
+                and any(re.search(rf"\b{re.escape(c)}\b", (p.using or "") + (p.check or "")) for c in cols)
+            ]
+            users += [f.name for f in sql.functions.values() if any(re.search(rf"\b{c}\b", f.body) for c in cols)]
+            evidence = [
+                f'Policy "{policy.name}" lets the row owner {command} {table.qualified} '
+                f"({', '.join(sorted(owner))} = auth.uid()).",
+                f"Owner-writable column(s): {', '.join(cols)}. No column grant, WITH CHECK clause "
+                "or BEFORE trigger stops the owner from changing them.",
+            ]
+            if command == "update":
+                evidence.append(
+                    "The role authenticated keeps table-wide UPDATE (Supabase's default, or an explicit `grant all`)."
+                    if table.role_can_update_all_columns("authenticated")
+                    else "Column-level UPDATE is granted on these columns."
+                )
+            if users:
+                evidence.append("Access decisions read these columns in: " + ", ".join(sorted(set(users))) + ".")
+            findings.append(
+                make(
+                    "VS-RLS-003",
+                    [
+                        Location(policy.file, policy.line, f"policy {policy.name}"),
+                        Location(table.file, table.line, f"table {table.qualified}"),
+                    ],
+                    evidence,
+                    classification="Likely",
+                    confidence="high" if users or critical else "medium",
+                    severity="critical" if critical else "high",
+                    preconditions=["The migrations reflect the deployed grants, triggers and policies."],
+                    title=f"Users can set `{cols[0]}` on their own `{table.name}` row",
+                )
+            )
+            break
     return findings
 
 
@@ -130,6 +301,24 @@ def check_storage(sql: SqlModel) -> list[Finding]:
         bucket = re.search(r"bucket_id\s*=\s*'([^']+)'", expr or "")
         bucket_obj = sql.buckets.get(bucket.group(1)) if bucket else None
         if bucket_obj and bucket_obj.public and policy.command == "select":
+            continue
+        if policy.command == "select" and PUBLIC_INTENT_RE.search(policy.name):
+            findings.append(
+                make(
+                    "VS-STORAGE-001",
+                    [Location(policy.file, policy.line, f"policy {policy.name}")],
+                    [
+                        f'Policy "{policy.name}" lets everyone read objects in '
+                        f"{'bucket `' + bucket.group(1) + '`' if bucket else 'storage'}; its name says this is intended.",
+                        "Anything uploaded to this bucket later (exports, invoices, private photos) is public too.",
+                    ],
+                    classification="Confirmed",
+                    confidence="high",
+                    severity="low",
+                    kind="improvement",
+                    title="Bucket is publicly readable by design; keep private files out of it",
+                )
+            )
             continue
         findings.append(
             make(
@@ -151,29 +340,48 @@ def check_storage(sql: SqlModel) -> list[Finding]:
 def check_rpc(sql: SqlModel) -> list[Finding]:
     findings: list[Finding] = []
     for func in sql.functions.values():
-        if func.schema != "public" or not func.security_definer or func.returns == "trigger":
+        if func.schema != "public" or not func.security_definer:
+            continue
+        if func.returns in {"trigger", "event_trigger"} or not func.table_access:
             continue
         if re.search(r"auth\.(uid|jwt|role)\s*\(|current_setting\(\s*'request\.jwt", func.body, re.I):
             continue
-        if {"anon", "authenticated"} <= func.revoked_from or (
-            {"public", "anon", "authenticated"} & func.revoked_from == {"public", "anon", "authenticated"}
-        ):
+        # Supabase's default privileges grant EXECUTE to anon and authenticated directly,
+        # so `revoke ... from public` alone does not close the function.
+        callers = {r for r in ("anon", "authenticated") if r in func.granted_to or r not in func.revoked_from}
+        if not callers:
             continue
-        writes = re.findall(r"\b(update|insert\s+into|delete\s+from)\s+([\w.]+)", func.body, re.I)
+        writes = sorted(
+            {w[1] for w in re.findall(r"\b(update|insert\s+into|delete\s+from)\s+([\w.]+)", func.body, re.I)}
+        )
+        args = " ".join(func.args.split())
         evidence = [
-            f"`{func.name}({' '.join(func.args.split())})` is SECURITY DEFINER at {func.file}:{func.line}.",
+            f"`{func.name}({args})` is SECURITY DEFINER at {func.file}:{func.line}.",
             "The function body never references auth.uid(), auth.jwt() or auth.role().",
-            "No migration revokes EXECUTE from anon and authenticated.",
         ]
+        granted = sorted(func.granted_to & callers)
+        evidence.append(
+            f"EXECUTE is granted to {', '.join(granted)}."
+            if granted
+            else f"No migration revokes EXECUTE from {', '.join(sorted(callers))} "
+            "(Supabase grants it to both by default)."
+        )
         if writes:
-            evidence.append("It writes to: " + ", ".join(sorted({w[1] for w in writes})) + ".")
+            evidence.append("It writes to: " + ", ".join(writes) + ".")
+        if not func.search_path:
+            evidence.append("It does not pin search_path.")
+        targets_user = bool(re.search(r"\b(p_|_)?(user|owner|profile|account|customer)_?id\b", func.args, re.I))
+        # Writes are the serious case; a read-only lookup keyed by a user id leaks that
+        # user's data, and anything else is usually a harmless helper.
+        severity = "high" if writes else "medium"
         findings.append(
             make(
                 "VS-RPC-001",
                 [Location(func.file, func.line, f"function {func.name}")],
                 evidence,
                 classification="Likely",
-                confidence="medium" if not writes else "high",
+                confidence="high" if writes or granted else "medium" if targets_user else "low",
+                severity=severity,
                 preconditions=["The function is in an API-exposed schema (public by default)."],
             )
         )
@@ -190,7 +398,11 @@ def _jwt_role(token: str) -> str | None:
         data = json.loads(base64.urlsafe_b64decode(payload))
     except (ValueError, IndexError):
         return None
-    role = data.get("role") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("iss") == "supabase-demo":
+        # The Supabase CLI's local-development keys are published in its docs and
+        # only work against `supabase start`; they are not secrets.
+        return None
+    role = data.get("role")
     return role if isinstance(role, str) else None
 
 
@@ -296,7 +508,9 @@ def check_client_imports_admin(project: Project, tracer: Tracer) -> list[Finding
 def check_server_only(project: Project, tracer: Tracer) -> list[Finding]:
     findings: list[Finding] = []
     for sf in project.files.values():
-        if sf.is_client or sf.server_only or sf.kind in {"route", "action", "pages-api", "middleware"}:
+        if sf.is_client or sf.server_only or sf.kind in {"route", "action", "pages-api", "middleware", "edge-function"}:
+            continue
+        if re.search(r"(^|/)supabase/functions/", sf.rel):  # Deno code never reaches a browser bundle
             continue
         admin_fns = [fn for fn in sf.functions if fn.exported and tracer.is_admin_factory(fn)]
         if admin_fns or tracer.module_admin_consts(sf):
@@ -357,6 +571,7 @@ def check_flows(project: Project, sql: SqlModel, tracer: Tracer) -> tuple[list[F
                 continue
             gates = _client_side_role_gate(project, entry.name)
             q = risky[0]
+            edge = project.files[entry.file].kind == "edge-function"
             evidence = [
                 f"Call path: {path}.",
                 f"{q.file}:{q.line} {'writes to' if q.mutation else 'reads'} `{q.table}` with a "
@@ -371,11 +586,18 @@ def check_flows(project: Project, sql: SqlModel, tracer: Tracer) -> tuple[list[F
                     evidence,
                     classification="Likely",
                     confidence="high",
-                    severity="critical" if q.mutation else "high",
-                    preconditions=["The entry point is deployed and reachable over HTTP."],
+                    severity="critical" if q.mutation and (q.tainted_filters or not edge) else "high",
+                    preconditions=[
+                        "The entry point is deployed and reachable over HTTP."
+                        if not edge
+                        else "The function is deployed. With verify_jwt on (the default) the public "
+                        "anon key is enough to call it; with it off, no key is needed."
+                    ],
                     title=(
                         "Authorization is enforced only in the UI; the server action is unauthenticated"
                         if gates
+                        else "Edge Function uses the service role without checking the caller"
+                        if edge
                         else None
                     ),
                 )
@@ -435,6 +657,28 @@ def _filter_priority(item: tuple[str, str]) -> int:
     return 0 if item[0] in _OWNER_FILTER_COLUMNS else 1 if item[0] in TENANT_COLUMNS else 2
 
 
+_SERVER_KINDS = {"route", "action", "pages-api", "middleware", "server-component", "edge-function"}
+
+
+def _runs_on_server(sf: SourceFile, offset: int) -> bool:
+    """Is the getSession() call at `offset` executed on the server?
+
+    Files without 'use client' are not all server code: a Pages Router page, a
+    zustand store or a React context is bundled for the browser, where
+    getSession() is the right call."""
+    if sf.kind in _SERVER_KINDS:
+        return True
+    if sf.server_only or re.search(r"from\s+['\"](next/headers|@supabase/ssr|[^'\"]*supabase/server)['\"]", sf.text):
+        browser_only = "createBrowserClient" in sf.text and "createServerClient" not in sf.text
+        return not browser_only
+    for fn in sf.functions:
+        if fn.name in {"getServerSideProps", "getStaticProps"} and fn.body_offset <= offset < fn.body_offset + len(
+            fn.body
+        ):
+            return True
+    return False
+
+
 def check_get_session(project: Project) -> list[Finding]:
     findings: list[Finding] = []
     for sf in project.files.values():
@@ -446,6 +690,8 @@ def check_get_session(project: Project) -> list[Finding]:
             continue
         m = re.search(r"\.auth\.getSession\s*\(", sf.text)
         assert m is not None
+        if not _runs_on_server(sf, m.start()):
+            continue
         line = sf.lines.line_of(m.start())
         findings.append(
             make(

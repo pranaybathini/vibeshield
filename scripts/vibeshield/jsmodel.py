@@ -26,6 +26,8 @@ _FUNC_RE = re.compile(
     r"(?:<[^>()]*>)?\s*\("
 )
 _ARROW_RE = re.compile(r"(?P<export>export\s+)?(?:const|let)\s+(?P<name>\w+)\s*(?::[^=;]+)?=\s*(?:async\s*)?\(")
+# Deno.serve(async (req) => {...}) / serve(handler) in a Supabase Edge Function.
+_SERVE_RE = re.compile(r"(?<![\w.])(?:Deno\.)?serve\s*\(\s*")
 _DIRECTIVE_RE = re.compile(r"^\s*(?:['\"]use (client|server)['\"])")
 
 
@@ -73,6 +75,8 @@ class SourceFile:
     def kind(self) -> str:
         rel = self.rel
         name = rel.rsplit("/", 1)[-1]
+        if re.search(r"(^|/)supabase/functions/(?!_shared/)[^/]+/index\.(t|j)sx?$", rel):
+            return "edge-function"
         if re.search(r"(^|/)app/(.+/)?route\.(t|j)sx?$", rel):
             return "route"
         if re.search(r"(^|/)pages/api/", rel):
@@ -155,6 +159,43 @@ def _body_start(text: str, pos: int, arrow: bool) -> tuple[int, bool]:
     return -1, False
 
 
+def _add_serve_handler(sf: SourceFile, pos: int) -> None:
+    """Register the request handler passed to serve() as an exported entry point."""
+    text = sf.text
+    named = re.match(r"(\w+)\s*[,)]", text[pos:])
+    if named:
+        for fn in sf.functions:
+            if fn.name == named.group(1):
+                fn.exported = True
+                fn.default_export = True
+        return
+    head = re.match(r"(?:async\s*)?(?:function\s*\w*\s*)?\(", text[pos:])
+    if not head:
+        return
+    open_paren = pos + head.end() - 1
+    close_paren = match_bracket(text, open_paren)
+    if close_paren == -1:
+        return
+    start, is_block = _body_start(text, close_paren + 1, True)
+    if start == -1 or not is_block:
+        return
+    end = match_bracket(text, start, "{", "}")
+    if end == -1:
+        return
+    sf.functions.append(
+        FunctionDef(
+            name="serve",
+            file=sf.rel,
+            params=param_names(text[open_paren + 1 : close_paren]),
+            body=text[start : end + 1],
+            body_offset=start,
+            line=sf.lines.line_of(pos),
+            exported=True,
+            default_export=True,
+        )
+    )
+
+
 def _extract_functions(sf: SourceFile) -> None:
     text = sf.text
     candidates: list[tuple[re.Match[str], bool]] = [(m, False) for m in _FUNC_RE.finditer(text)]
@@ -200,6 +241,8 @@ def _extract_functions(sf: SourceFile) -> None:
                 default_export="default" in export,
             )
         )
+    for m in _SERVE_RE.finditer(text):
+        _add_serve_handler(sf, m.end())
     if re.search(r"export\s+default\s+(\w+)\s*;", text):
         target = re.search(r"export\s+default\s+(\w+)\s*;", text)
         if target:
