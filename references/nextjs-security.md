@@ -44,3 +44,16 @@ A check in a client component (`if (user.role !== 'admin') return null`) hides t
 ## Webhooks
 
 Routes that receive webhooks (Stripe, GitHub, Supabase) often run without a user session. They are safe when they verify the provider's signature before acting, for example `stripe.webhooks.constructEvent(body, signature, secret)`. The script skips routes with a recognisable signature check; confirm the check happens before any database write.
+
+## Payments (VS-PAY-001, VS-PAY-002)
+
+- **Webhooks.** A Stripe webhook must read the raw body (`await req.text()`, not `req.json()`) and pass it with the `stripe-signature` header to `stripe.webhooks.constructEvent` before it trusts `event.type`. Without that, anyone can POST `{"type":"checkout.session.completed", ...}` and upgrade an account for free. Confirm the check runs before the first database write, and that the secret comes from the environment. Other providers (Lemon Squeezy, Paddle, Polar) sign with HMAC: look for `createHmac` plus `timingSafeEqual` on the header.
+- **Amounts.** The server decides what something costs. `unit_amount`, `amount` and `price_data` must come from a server-side table, the database or a Stripe Price ID the server picked, never from `req.json()` or form data. A client that sends a plan name or a Price ID is fine only when the server checks it against an allow-list. When validating, change the amount in the request and confirm the Checkout page still shows the real price.
+
+## Provider secrets in the browser (VS-KEY-002)
+
+Anything prefixed `NEXT_PUBLIC_` is inlined into the JavaScript bundle at build time. An OpenAI, Anthropic or Stripe secret key there is public, whatever the code does with it, and `dangerouslyAllowBrowser: true` is the SDK's own warning that the key ships to users. The fix is to call the provider from a route handler or server action and rotate the key, because it has already been published with every deploy. Publishable keys (`pk_live_`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`) and the Supabase anon key are meant to be public.
+
+## Rate limits on costly endpoints (VS-RATE-001)
+
+An AI route or an email or SMS route without a limit lets one person spend the owner's money: a loop calling `/api/generate` with the largest model, or a contact form that sends a thousand emails. Look for a limiter on the same path (`@upstash/ratelimit`, a database counter, a credits check that runs before the provider call) or in `middleware.ts` with a matcher that covers the route. A platform limit (Vercel Firewall, an API gateway) does not show in the code, so ask before you clear it. Also check that the client cannot pick the model or `max_tokens`.

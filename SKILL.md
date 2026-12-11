@@ -1,6 +1,6 @@
 ---
 name: vibeshield
-description: Use when asked to audit, security-review or pentest-review a Next.js application that uses Supabase, or when checking AI-generated code for broken access control, missing Row Level Security, IDOR, cross-tenant access, client-supplied user IDs, users able to make themselves admin, a leaked service-role key, open storage buckets, unauthenticated Edge Functions or unguarded SECURITY DEFINER functions.
+description: Use when asked to audit, security-review or pentest-review a Next.js application that uses Supabase, or when checking AI-generated code for broken access control, missing Row Level Security, IDOR, cross-tenant access, client-supplied user IDs, users able to make themselves admin, a leaked service-role key, open storage buckets, unauthenticated Edge Functions, unguarded SECURITY DEFINER functions, unsigned Stripe webhooks, prices taken from the client, AI or other provider keys in the browser, or AI and email endpoints with no rate limit.
 ---
 
 # VibeShield
@@ -25,7 +25,9 @@ VibeShield audits Next.js + Supabase code for the authorization mistakes that co
 2. **Run the triage.** Run `python3 <skill-dir>/scripts/vibeshield.py audit <target> --format both --output <target>/.vibeshield --scanners auto`. `auto` uses only scanners that are already installed; use `--scanners none` if the user does not want them run.
 3. **Validate each candidate.** Open every file and line in the finding's evidence. Follow the call path the finding lists and look for what the script cannot see: an ownership check in a different shape, a guard in middleware, a policy defined in the dashboard instead of migrations. Load the reference that matches the rule (table below). Reclassify with `references/finding-classification.md`.
 4. **Look for what triage misses.** Walk every entry point from the inventory that has no finding and check it against `references/authorization-analysis.md`. Pay attention to `.or()` and string `.filter()` expressions, raw `.rpc()` calls, Edge Functions that read a user ID from the body, and helpers the script did not resolve. For every table with an owner UPDATE policy, list its columns and ask which ones the owner must never change.
-5. **Write the report** with `references/report-template.md`. Keep the five sections even when a section is empty.
+5. **Get a second opinion.** Hand every finding to a fresh reviewer (a subagent if you have one, otherwise a clean pass of your own) whose job is to disprove it, following `references/verification.md`. It writes `verdicts.json`; apply it with `audit <target> --verdicts <file>`. The tool ignores any verdict whose trace cites a file or line that does not exist. Never commit a verdicts file yourself: it can suppress findings, so a person reviews it first.
+6. **Write the report** with `references/report-template.md`. Keep the five sections even when a section is empty, and keep the "Rejected by second opinion" section so the user can disagree.
+7. **Offer the fixes.** For database findings, run `python3 <skill-dir>/scripts/vibeshield.py fix <target> --output <file>` and show the migration together with its re-scan line ("re-scan: N resolved, 0 introduced"). Do not apply it to any database; the user reviews and applies it. Code findings get the remediation from the report instead.
 
 ## Which reference to load
 
@@ -35,6 +37,8 @@ VibeShield audits Next.js + Supabase code for the authorization mistakes that co
 | VS-AUTHZ-*, VS-AUTH-001, anything about "who may access this row" | `references/authorization-analysis.md` |
 | VS-KEY-001, VS-HARDEN-001, VS-AUTH-002, client vs server code | `references/nextjs-security.md` |
 | Deciding Confirmed / Likely / Unverified, severity, confidence | `references/finding-classification.md` |
+| VS-PAY-*, VS-KEY-002, VS-RATE-001 | `references/nextjs-security.md` and the rule's remediation in the report |
+| The second-opinion pass and the verdicts file | `references/verification.md` |
 | Overall approach, scope, what not to do | `references/security-methodology.md` |
 
 Load only what the current finding needs.
@@ -53,6 +57,10 @@ Load only what the current finding needs.
 | VS-AUTH-001 | Privileged entry point (including an Edge Function) with no authentication |
 | VS-AUTH-002 | Server code trusts `getSession()` |
 | VS-KEY-001 | Service-role key can reach the browser |
+| VS-KEY-002 | Another provider's secret (OpenAI, Anthropic, Stripe, ...) can reach the browser |
+| VS-PAY-001 | Payment webhook trusts events without checking the signature |
+| VS-PAY-002 | Payment amount comes from the client |
+| VS-RATE-001 | AI or email endpoint with no rate limit or quota |
 | VS-STORAGE-001 | Storage policy not scoped to the object owner |
 | VS-RPC-001 | SECURITY DEFINER function with no authorization check |
 | VS-HARDEN-001 | Service-role module not marked `server-only` (improvement) |
@@ -66,4 +74,6 @@ Load only what the current finding needs.
 - Clearing VS-RPC-001 because a migration says `revoke execute ... from public`. Supabase grants EXECUTE to anon and authenticated directly; both must be revoked.
 - Treating an Edge Function as private. With the default `verify_jwt`, the public anon key is a valid bearer token.
 - Flagging `getSession()` in a Pages Router page or a client-side store. Code without `'use client'` is not necessarily server code.
+- Rejecting a finding in the second opinion because it is "probably fine". A rejection names the control that blocks the attack and cites its line.
+- Reporting VS-RATE-001 as Confirmed without checking for a platform limit (Vercel Firewall, an API gateway) the code cannot show. Ask, or leave it Likely.
 - Saying "no vulnerabilities found". Say what was checked and what was not.

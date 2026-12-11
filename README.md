@@ -25,6 +25,10 @@ Version 0.1.0 covers **Next.js (App Router and Pages Router) with Supabase**:
 | VS-AUTH-001 | Privileged route handlers, server actions and Supabase Edge Functions with no authentication, including "admin-only" endpoints protected only in the UI |
 | VS-AUTH-002 | Server code trusting `getSession()` instead of `getUser()`/`getClaims()` |
 | VS-KEY-001 | The service-role key in a `NEXT_PUBLIC_` variable, a client component, or a hard-coded literal |
+| VS-KEY-002 | An OpenAI, Anthropic, Stripe or other provider secret that reaches the browser (`NEXT_PUBLIC_OPENAI_API_KEY`, `dangerouslyAllowBrowser`) |
+| VS-PAY-001 | A payment webhook that acts on events without verifying the provider's signature |
+| VS-PAY-002 | A checkout or payment intent whose amount comes from the browser |
+| VS-RATE-001 | An AI or email endpoint with no rate limit or quota, so anyone can run up the bill |
 | VS-STORAGE-001 | Storage policies scoped to a bucket but not to the file's owner |
 | VS-RPC-001 | `SECURITY DEFINER` functions that anon or authenticated can still execute, with no authorization check |
 | VS-HARDEN-001 | Admin client modules not marked `server-only` (improvement) |
@@ -42,8 +46,14 @@ your agent ──reads──► SKILL.md + references/       (how to audit, vali
                   ├─ classify files: routes, server actions, Edge Functions, client code, middleware
                   ├─ trace from every entry point across imports (4 levels)
                   ├─ apply the VS-* rules, run installed scanners, deduplicate
-                  └─ write a Markdown and JSON report
+                  └─ write Markdown, JSON and SARIF reports
 ```
+
+Three things sit on top of the triage:
+
+- **A second opinion.** A fresh reviewer, a subagent when the agent has one, tries to disprove every finding and writes a verdicts file. Each verdict must cite real `file:line` references, which the tool checks, and rejected findings stay visible in the report. See [references/verification.md](references/verification.md).
+- **Ready-made fixes.** `vibeshield fix` writes a SQL migration for the database findings (RLS, policies, column grants, `SECURITY DEFINER` functions, storage), then re-runs the audit on a copy of the project with the migration added and reports what it closed and whether it opened anything new.
+- **A CI gate.** A GitHub Action uploads SARIF to code scanning and fails pull requests only on findings that are new since the committed baseline. See [docs/ci.md](docs/ci.md).
 
 It only reads files. It never runs your code, installs anything, or sends your source anywhere. Details in [docs/architecture.md](docs/architecture.md) and [docs/threat-model.md](docs/threat-model.md).
 
@@ -51,22 +61,27 @@ It only reads files. It never runs your code, installs anything, or sends your s
 
 Requires Python 3.10 or later. No other dependencies.
 
-**As a Claude Code skill** (personal, available in every project):
+**Claude Code plugin:**
 
-```sh
-git clone https://github.com/pranaybathini/vibeshield ~/.claude/skills/vibeshield
+```text
+/plugin marketplace add pranaybathini/vibeshield
+/plugin install vibeshield@vibeshield
 ```
 
-Or for one project only, clone into `.claude/skills/vibeshield` inside that project.
+**Claude Code, Codex, Cursor and other agents** with the [skills CLI](https://github.com/vercel-labs/skills):
 
-**As a command-line tool:**
+```sh
+npx skills add pranaybathini/vibeshield -a claude-code   # or -a codex, -a cursor; add -g for every project
+```
+
+**Command-line tool only:**
 
 ```sh
 pip install git+https://github.com/pranaybathini/vibeshield
 vibeshield --version
 ```
 
-Other agents (Codex, Cursor and so on) have not been tested. The command-line tool works on its own from any shell.
+Manual installs and details: [docs/install.md](docs/install.md). The skill has been used most with Claude Code; the other agents load the same `SKILL.md` but have had less testing.
 
 ## Usage
 
@@ -81,9 +96,22 @@ From a shell:
 ```sh
 python3 scripts/vibeshield.py inventory path/to/app        # JSON map of routes, clients, tables, policies
 python3 scripts/vibeshield.py audit path/to/app            # Markdown report on stdout
-python3 scripts/vibeshield.py audit path/to/app --format both --output .vibeshield
+python3 scripts/vibeshield.py audit path/to/app --format all --output .vibeshield   # Markdown, JSON and SARIF
 python3 scripts/vibeshield.py audit path/to/app --scanners auto --fail-on high   # exit 2 on high or critical
+python3 scripts/vibeshield.py baseline path/to/app -o .vibeshield/baseline.json  # accept today's findings
+python3 scripts/vibeshield.py audit path/to/app --baseline .vibeshield/baseline.json --fail-on high  # fail on new ones only
+python3 scripts/vibeshield.py audit path/to/app --verdicts verdicts.json          # apply a reviewed second opinion
+python3 scripts/vibeshield.py fix path/to/app --output supabase/migrations/20261211000000_vibeshield_fixes.sql
 python3 scripts/vibeshield.py scanners                     # which optional scanners are installed
+```
+
+In GitHub Actions:
+
+```yaml
+- uses: pranaybathini/vibeshield@v0.1.0
+  with:
+    fail-on: high
+    baseline: .vibeshield/baseline.json
 ```
 
 ## Sample report
@@ -118,21 +146,25 @@ Every report has five sections: verified vulnerabilities, potential vulnerabilit
 
 ## Evaluation
 
-The [evaluation suite](evals/) has three parts: 20 core fixtures (10 vulnerable apps and 10 secure apps with risky-looking but safe patterns), 5 challenge fixtures written after the checks were frozen, and 6 field fixtures that reproduce, in original code, shapes found while testing on real projects. Current results from `python3 evals/run_eval.py`:
+The [evaluation suite](evals/) has three parts: 30 core fixtures (15 vulnerable apps and 15 secure apps with risky-looking but safe patterns), 5 challenge fixtures written after the checks were frozen, and 6 field fixtures that reproduce, in original code, shapes found while testing on real projects. Current results from `python3 evals/run_eval.py`:
 
 | Suite | TP | FP | FN | Precision | Recall |
 |---|---|---|---|---|---|
-| Core (20 fixtures) | 12 | 0 | 0 | 1.000 | 1.000 |
+| Core (30 fixtures) | 17 | 0 | 0 | 1.000 | 1.000 |
 | Challenge (5 fixtures) | 4 | 0 | 0 | 1.000 | 1.000 |
 | Field (6 fixtures) | 2 | 0 | 0 | 1.000 | 1.000 |
 
 Fixture scores show the checks behave as designed and catch regressions; they are not a detection rate. For behaviour on real code, see [docs/field-testing.md](docs/field-testing.md): on 13 real Next.js + Supabase codebases, this release cut clear false alarms from 56 to 1 and found three real issues the first build missed, one of them critical. Full fixture results: [evals/results/results.md](evals/results/results.md).
 
+### Benchmark
+
+[`benchmark/`](benchmark/) holds three small original apps (an invoicing SaaS, a community board and an AI writing tool) with 18 planted vulnerabilities and 14 safe lookalikes, and a scorer that reads SARIF from any tool. VibeShield finds 18 of 18 with no false positives ([results](benchmark/RESULTS.md)). Read the [history](benchmark/README.md#history) before quoting that: the same author wrote the apps and the tool, and the last fix was found by studying the benchmark's misses. Other tools can be scored by dropping their SARIF into a folder and running `python3 benchmark/score.py --dir FOLDER`; none have been scored yet.
+
 ## Limitations
 
 - Text-level analysis, not a full TypeScript parser: some code shapes are not followed.
 - Reads SQL migrations, not the live database; dashboard-only policies are invisible.
-- Authorization only. No XSS, SSRF, injection or business-logic checks in the built-in rules.
+- Authorization, secrets, payments and abuse only. No XSS, SSRF, injection or general business-logic checks in the built-in rules.
 - Next.js + Supabase only.
 
 Read [docs/limitations.md](docs/limitations.md) before relying on a clean result.

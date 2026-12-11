@@ -26,7 +26,7 @@ scripts/vibeshield.py  ──►  vibeshield/cli.py
             └───────►  checks.py: rules VS-* produce Finding objects
                                │
                                ▼
-                         deduplicate → assign IDs → report.py (Markdown, JSON)
+                         deduplicate → assign IDs → fingerprint → report.py (Markdown, JSON, SARIF)
 ```
 
 ## Modules
@@ -34,14 +34,16 @@ scripts/vibeshield.py  ──►  vibeshield/cli.py
 | Module | Responsibility |
 |---|---|
 | `model.py` | `Finding`, `Location` and `Coverage` data classes. A finding validates its own fields on creation. |
-| `textutil.py` | Comment stripping that keeps line numbers, bracket matching, secret redaction. |
+| `textutil.py` | Comment stripping that keeps line numbers, bracket matching, statement boundaries with or without semicolons, secret redaction. |
 | `sqlmodel.py` | A small parser for SQL migrations and `db pull` dumps: tables and columns, RLS, policies, functions, table/column/function grants and revokes, triggers, storage buckets. Decides whether a policy expression ties rows to the caller. |
 | `jsmodel.py` | Classifies each source file (route, pages API, middleware, server action, Edge Function, client component, server component, module), resolves imports (`@/`, `~/`, relative) and extracts functions, including the handler passed to `Deno.serve`. |
 | `flow.py` | The tracer. Tracks which variables hold a service-role client, the verified user, or request data, and which checks run on the path. |
 | `catalog.py` | The rule catalogue: title, severity, root cause, attack, impact, remediation, verification and references for each rule. |
 | `checks.py` | The rules themselves. |
 | `scanners.py` | External scanner adapters, result parsers and cross-scanner deduplication. |
-| `report.py` | Markdown and JSON output with the five report sections. |
+| `report.py` | Markdown, JSON and SARIF 2.1.0 output with the five report sections, plus rejected findings. |
+| `review.py` | Fingerprints, baselines, and second-opinion verdicts with trace checking. |
+| `fixes.py` | SQL migrations for database findings, verified by re-auditing a temporary copy of the project. |
 | `cli.py` | `audit`, `inventory`, `rules`, `scanners`. |
 
 ## Design choices

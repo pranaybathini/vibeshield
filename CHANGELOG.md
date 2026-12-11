@@ -16,6 +16,20 @@ All notable changes to this project are documented here. The format follows [Kee
 - Optional Semgrep, Gitleaks, Trivy and OSV-Scanner adapters with deduplication.
 - Evaluation suite with 20 core, 5 challenge and 6 field fixtures, and committed results.
 - Field-testing notes on 13 real Next.js + Supabase projects (aggregate numbers only).
+- Rules for the rest of the usual vibe-coded stack: VS-PAY-001 (payment webhook without signature verification), VS-PAY-002 (payment amount from the client), VS-KEY-002 (provider secrets such as OpenAI, Anthropic or Stripe keys in the browser) and VS-RATE-001 (AI and email endpoints without a rate limit).
+- SARIF 2.1.0 output for GitHub code scanning, with rule metadata, `security-severity` and stable fingerprints that survive line shifts.
+- Baselines (`vibeshield baseline`, `audit --baseline`) so `--fail-on` blocks only new findings.
+- Second-opinion verdicts (`audit --verdicts`, `references/verification.md`): confirm, send for validation or reject each finding with a reason and a `file:line` trace that the tool checks against the files.
+- `vibeshield fix`: a ready-made SQL migration for RLS, policy, column-grant, `SECURITY DEFINER` and storage findings, verified by re-running the audit on a copy of the project.
+- A composite GitHub Action (`action.yml`) and [CI guide](docs/ci.md).
+- Claude Code plugin and marketplace manifests, and install steps for the skills CLI (Codex, Cursor and others) in [docs/install.md](docs/install.md).
+- A benchmark of three original apps with 18 planted vulnerabilities and 14 safe lookalikes, and a SARIF scorer that works for any tool.
+
+### Fixed
+
+- Statements in code written without semicolons are now split correctly. Before, an assignment swallowed the rest of the function, so IDOR, client-supplied user ID and client price findings were missed in Prettier `semi: false` projects.
+- `--fail-on` accepts `none` as well as `never`.
+- VS-KEY-001 now matches only Supabase keys, so a public Stripe secret is reported as VS-KEY-002 instead of as a service-role leak.
 
 [Unreleased]: https://github.com/pranaybathini/vibeshield/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/pranaybathini/vibeshield/releases/tag/v0.1.0
