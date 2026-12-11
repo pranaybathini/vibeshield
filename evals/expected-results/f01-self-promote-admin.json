@@ -1,0 +1,12 @@
+{
+  "fixture": "f01-self-promote-admin",
+  "suite": "field",
+  "vulnerable": true,
+  "description": "Owners may update their own profile row, and authenticated keeps table-wide UPDATE, so any user can set is_admin and read every support ticket.",
+  "expected": [
+    {
+      "rule_id": "VS-RLS-003",
+      "file": "supabase/migrations/20260301000000_profiles.sql"
+    }
+  ]
+}

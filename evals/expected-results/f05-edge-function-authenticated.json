@@ -1,0 +1,7 @@
+{
+  "fixture": "f05-edge-function-authenticated",
+  "suite": "field",
+  "vulnerable": false,
+  "description": "Two Edge Functions using the service role: one verifies the caller's JWT and filters by their id, one requires a shared cron secret.",
+  "expected": []
+}

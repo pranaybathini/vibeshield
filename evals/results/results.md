@@ -59,11 +59,11 @@ Challenge suite: fixtures written after the checks were frozen, using code shape
 
 | Metric | Value |
 |---|---|
-| True positives | 3 |
+| True positives | 4 |
 | False positives | 0 |
-| False negatives | 1 |
+| False negatives | 0 |
 | Precision | 1.000 |
-| Recall | 0.750 |
+| Recall | 1.000 |
 | Secure fixtures with any false positive | 0 of 1 |
 
 ### Coverage by category
@@ -71,17 +71,48 @@ Challenge suite: fixtures written after the checks were frozen, using code shape
 | Category | Expected | Detected |
 |---|---|---|
 | authentication | 1 | 1 |
-| idor | 3 | 2 |
+| idor | 3 | 3 |
 
 ### Per fixture
 
 | Fixture | Type | Expected | TP | FP | FN | Notes |
 |---|---|---|---|---|---|---|
 | c01-pages-router-admin-const | vulnerable | 1 | 1 | 0 | 0 | - |
-| c02-match-filter-idor | vulnerable | 1 | 0 | 0 | 1 | missed: VS-AUTHZ-001 app/api/notes/[id]/route.ts |
+| c02-match-filter-idor | vulnerable | 1 | 1 | 0 | 0 | - |
 | c03-formdata-action | vulnerable | 1 | 1 | 0 | 0 | - |
 | c04-arrow-route-no-auth | vulnerable | 1 | 1 | 0 | 0 | - |
 | c05-helper-function-policy | secure | 0 | 0 | 0 | 0 | - |
+
+## Field suite
+
+Field suite: original code that reproduces shapes found while running VibeShield on real Next.js and Supabase projects (pg_dump schemas, Edge Functions, Pages Router clients, column-level privilege escalation). No third-party code or findings are included.
+
+| Metric | Value |
+|---|---|
+| True positives | 2 |
+| False positives | 0 |
+| False negatives | 0 |
+| Precision | 1.000 |
+| Recall | 1.000 |
+| Secure fixtures with any false positive | 0 of 4 |
+
+### Coverage by category
+
+| Category | Expected | Detected |
+|---|---|---|
+| authentication | 1 | 1 |
+| rls | 1 | 1 |
+
+### Per fixture
+
+| Fixture | Type | Expected | TP | FP | FN | Notes |
+|---|---|---|---|---|---|---|
+| f01-self-promote-admin | vulnerable | 1 | 1 | 0 | 0 | - |
+| f02-edge-function-no-auth | vulnerable | 1 | 1 | 0 | 0 | - |
+| f03-pgdump-quoted-schema | secure | 0 | 0 | 0 | 0 | - |
+| f04-pages-router-client-session | secure | 0 | 0 | 0 | 0 | - |
+| f05-edge-function-authenticated | secure | 0 | 0 | 0 | 0 | - |
+| f06-role-column-trigger-guard | secure | 0 | 0 | 0 | 0 | - |
 
 ## How to read these numbers
 

@@ -72,3 +72,28 @@ class SqlModelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PgDumpTest(unittest.TestCase):
+    def test_quoted_identifiers_deny_all_and_trigger_returns(self) -> None:
+        sql = """
+        CREATE OR REPLACE FUNCTION "public"."on_signup"() RETURNS "trigger" LANGUAGE "plpgsql" SECURITY DEFINER
+            SET "search_path" TO '' AS $$ BEGIN RETURN NEW; END; $$;
+        CREATE TABLE IF NOT EXISTS "public"."notes" ("id" bigint NOT NULL, "user_id" "uuid");
+        ALTER TABLE "public"."notes" ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY "own" ON "public"."notes" FOR SELECT TO "authenticated" USING (("auth"."uid"() = "user_id"));
+        CREATE POLICY "Service role only" ON "public"."notes" USING (false);
+        GRANT ALL ON FUNCTION "public"."on_signup"() TO "anon";
+        """
+        tmp = make_tree({"supabase/migrations/1.sql": sql})
+        root = Path(tmp.name)
+        model = load_sql(root, sorted(root.rglob("*.sql")))
+        tmp.cleanup()
+        own, deny = model.policies_for("notes")
+        self.assertEqual(own.roles, ["authenticated"])
+        self.assertTrue(model.is_restrictive(own.using))
+        self.assertTrue(model.is_restrictive(deny.using))
+        func = model.functions["on_signup"]
+        self.assertEqual(func.returns, "trigger")
+        self.assertTrue(func.search_path)
+        self.assertEqual(func.granted_to, {"anon"})

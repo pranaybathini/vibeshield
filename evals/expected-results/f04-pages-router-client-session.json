@@ -1,0 +1,7 @@
+{
+  "fixture": "f04-pages-router-client-session",
+  "suite": "field",
+  "vulnerable": false,
+  "description": "getSession() in a Pages Router page and a zustand store. Neither has 'use client', and both run only in the browser.",
+  "expected": []
+}

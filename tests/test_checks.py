@@ -124,6 +124,93 @@ class CheckTest(unittest.TestCase):
         found = self.audit({"supabase/migrations/1.sql": sql})
         self.assertEqual([r for r in found if r[0] == "VS-RPC-001"], [("VS-RPC-001", "supabase/migrations/1.sql")])
 
+    def test_rpc_revoke_from_public_alone_is_not_enough(self) -> None:
+        sql = """
+        create function public.wipe() returns void language sql security definer as $$ delete from public.t; $$;
+        revoke execute on function public.wipe() from public;
+        create function public.ping() returns int language sql security definer as $$ select 1; $$;
+        """
+        found = self.audit({"supabase/migrations/1.sql": sql})
+        self.assertEqual([r for r in found if r[0] == "VS-RPC-001"], [("VS-RPC-001", "supabase/migrations/1.sql")])
+
+    def test_supabase_cli_demo_key_is_not_a_secret(self) -> None:
+        demo = jwt({"role": "service_role", "iss": "supabase-demo"})
+        self.assertEqual(self.audit({"lib/a.ts": f"export const k = '{demo}';\n"}), [])
+
+    def test_owner_writable_privilege_column(self) -> None:
+        base = """
+        create table public.profiles (id uuid primary key references auth.users, name text, is_admin boolean, plan text);
+        alter table public.profiles enable row level security;
+        create policy "own" on public.profiles for update to authenticated
+          using (auth.uid() = id) with check (auth.uid() = id);
+        """
+        self.assertIn(("VS-RLS-003", "supabase/migrations/1.sql"), self.audit({"supabase/migrations/1.sql": base}))
+        grants = (
+            base
+            + """
+        revoke update on public.profiles from authenticated;
+        grant update (name) on public.profiles to authenticated;
+        """
+        )
+        self.assertEqual(self.audit({"supabase/migrations/1.sql": grants}), [])
+        trigger = (
+            base
+            + """
+        create function public.freeze() returns trigger language plpgsql as $$
+        begin new.is_admin := old.is_admin; new.plan := old.plan; return new; end; $$;
+        create trigger freeze before update on public.profiles for each row execute function public.freeze();
+        """
+        )
+        self.assertEqual(self.audit({"supabase/migrations/1.sql": trigger}), [])
+
+    def test_public_and_authenticated_only_reads(self) -> None:
+        sql = """
+        create table public.posts (id int, user_id uuid references auth.users, body text, published boolean);
+        alter table public.posts enable row level security;
+        create policy "Published posts are public" on public.posts for select using (published = true);
+        create table public.messages (id int, user_id uuid references auth.users, body text);
+        alter table public.messages enable row level security;
+        create policy "read" on public.messages for select using (auth.role() = 'authenticated');
+        create table public.hooks (id int, user_id uuid references auth.users);
+        alter table public.hooks enable row level security;
+        create policy "hook" on public.hooks for select to supabase_auth_admin using (true);
+        """
+        tmp = make_tree({"supabase/migrations/1.sql": sql})
+        result = run_audit(Path(tmp.name), scanners=[])
+        tmp.cleanup()
+        got = sorted((f.rule_id, f.severity, f.kind) for f in result.findings)
+        self.assertEqual(got, [("VS-RLS-002", "medium", "vulnerability"), ("VS-RLS-004", "low", "improvement")])
+
+    def test_edge_functions(self) -> None:
+        admin = "const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);\n"
+        open_fn = (
+            admin + "Deno.serve(async (req) => { await db.from('t').delete().neq('id', 0); return new Response(); });\n"
+        )
+        cron = (
+            admin
+            + "const SECRET = Deno.env.get('CRON_SECRET');\n"
+            + "Deno.serve(async (req) => { if (req.headers.get('x-secret') !== SECRET) return new Response('', "
+            + "{ status: 403 }); await db.from('t').delete().neq('id', 0); return new Response(); });\n"
+        )
+        found = self.audit(
+            {
+                "supabase/functions/open/index.ts": "import { createClient } from 'npm:@supabase/supabase-js@2';\n"
+                + open_fn,
+                "supabase/functions/cron/index.ts": "import { createClient } from 'npm:@supabase/supabase-js@2';\n"
+                + cron,
+            }
+        )
+        self.assertEqual(found, [("VS-AUTH-001", "supabase/functions/open/index.ts")])
+
+    def test_get_session_in_browser_code_is_fine(self) -> None:
+        store = "import { supabase } from './client';\nexport async function load() { return supabase.auth.getSession(); }\n"
+        page = (
+            "export async function getServerSideProps(ctx) { const s = await sb.auth.getSession(); return { props: {} }; }\n"
+            "export default function P() { return null; }\n"
+        )
+        found = self.audit({"stores/auth.ts": store, "pages/account.tsx": page})
+        self.assertEqual(found, [("VS-AUTH-002", "pages/account.tsx")])
+
     def test_no_sql_is_reported_as_not_possible(self) -> None:
         tmp = make_tree({"app/page.tsx": "export default function P() { return null; }\n"})
         result = run_audit(Path(tmp.name), scanners=[])

@@ -98,6 +98,11 @@ SUITE_TEXT = {
         "Challenge suite: fixtures written after the checks were frozen, using code shapes the "
         "core suite does not. Misses here are known gaps, kept on purpose."
     ),
+    "field": (
+        "Field suite: original code that reproduces shapes found while running VibeShield on "
+        "real Next.js and Supabase projects (pg_dump schemas, Edge Functions, Pages Router "
+        "clients, column-level privilege escalation). No third-party code or findings are included."
+    ),
 }
 
 
@@ -174,7 +179,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="compare with the committed results")
     args = parser.parse_args()
-    data = [score("core"), score("challenge")]
+    data = [score("core"), score("challenge"), score("field")]
     payload = json.dumps(data, indent=2) + "\n"
     markdown = to_markdown(data)
     if args.check:

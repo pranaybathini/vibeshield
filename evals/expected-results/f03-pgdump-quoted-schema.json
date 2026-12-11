@@ -1,0 +1,7 @@
+{
+  "fixture": "f03-pgdump-quoted-schema",
+  "suite": "field",
+  "vulnerable": false,
+  "description": "A `supabase db pull` schema: quoted identifiers, a deny-all service-role table, a SECURITY DEFINER trigger granted to anon, an is_admin() helper, and is_admin frozen by column grants.",
+  "expected": []
+}

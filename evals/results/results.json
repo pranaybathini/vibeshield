@@ -254,12 +254,12 @@
     "version": "0.1.0",
     "fixtures": 5,
     "totals": {
-      "tp": 3,
+      "tp": 4,
       "fp": 0,
-      "fn": 1
+      "fn": 0
     },
     "precision": 1.0,
-    "recall": 0.75,
+    "recall": 1.0,
     "by_category": {
       "authentication": {
         "expected": 1,
@@ -267,7 +267,7 @@
       },
       "idor": {
         "expected": 3,
-        "detected": 2
+        "detected": 3
       }
     },
     "secure_fixtures": 1,
@@ -287,13 +287,11 @@
         "fixture": "c02-match-filter-idor",
         "vulnerable": true,
         "expected": 1,
-        "tp": 0,
+        "tp": 1,
         "fp": 0,
-        "fn": 1,
+        "fn": 0,
         "false_positives": [],
-        "missed": [
-          "VS-AUTHZ-001 app/api/notes/[id]/route.ts"
-        ]
+        "missed": []
       },
       {
         "fixture": "c03-formdata-action",
@@ -317,6 +315,92 @@
       },
       {
         "fixture": "c05-helper-function-policy",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      }
+    ]
+  },
+  {
+    "suite": "field",
+    "version": "0.1.0",
+    "fixtures": 6,
+    "totals": {
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "by_category": {
+      "authentication": {
+        "expected": 1,
+        "detected": 1
+      },
+      "rls": {
+        "expected": 1,
+        "detected": 1
+      }
+    },
+    "secure_fixtures": 4,
+    "secure_fixtures_with_false_positives": 0,
+    "rows": [
+      {
+        "fixture": "f01-self-promote-admin",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "f02-edge-function-no-auth",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "f03-pgdump-quoted-schema",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "f04-pages-router-client-session",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "f05-edge-function-authenticated",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "f06-role-column-trigger-guard",
         "vulnerable": false,
         "expected": 0,
         "tp": 0,

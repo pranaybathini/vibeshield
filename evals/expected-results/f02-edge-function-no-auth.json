@@ -1,0 +1,12 @@
+{
+  "fixture": "f02-edge-function-no-auth",
+  "suite": "field",
+  "vulnerable": true,
+  "description": "A cron-style Edge Function writes with the service role and never checks who called it; the public anon key is enough to trigger it.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTH-001",
+      "file": "supabase/functions/send-digest/index.ts"
+    }
+  ]
+}

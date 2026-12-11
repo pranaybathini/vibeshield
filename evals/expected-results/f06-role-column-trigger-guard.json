@@ -1,0 +1,7 @@
+{
+  "fixture": "f06-role-column-trigger-guard",
+  "suite": "field",
+  "vulnerable": false,
+  "description": "Owners update their own member row, but a BEFORE UPDATE trigger rejects changes to role and plan from client roles.",
+  "expected": []
+}
