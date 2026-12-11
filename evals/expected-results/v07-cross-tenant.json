@@ -1,0 +1,11 @@
+{
+  "fixture": "v07-cross-tenant",
+  "vulnerable": true,
+  "description": "RLS is tenant-aware, but the route reads invoices for any orgId with the service-role client.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-003",
+      "file": "app/api/orgs/[orgId]/invoices/route.ts"
+    }
+  ]
+}

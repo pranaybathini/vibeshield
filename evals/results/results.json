@@ -1,0 +1,330 @@
+[
+  {
+    "suite": "core",
+    "version": "0.1.0",
+    "fixtures": 20,
+    "totals": {
+      "tp": 12,
+      "fp": 0,
+      "fn": 0
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "by_category": {
+      "authentication": {
+        "expected": 3,
+        "detected": 3
+      },
+      "cross-tenant": {
+        "expected": 1,
+        "detected": 1
+      },
+      "identity": {
+        "expected": 1,
+        "detected": 1
+      },
+      "idor": {
+        "expected": 1,
+        "detected": 1
+      },
+      "rls": {
+        "expected": 2,
+        "detected": 2
+      },
+      "rpc": {
+        "expected": 1,
+        "detected": 1
+      },
+      "secrets": {
+        "expected": 2,
+        "detected": 2
+      },
+      "storage": {
+        "expected": 1,
+        "detected": 1
+      }
+    },
+    "secure_fixtures": 10,
+    "secure_fixtures_with_false_positives": 0,
+    "rows": [
+      {
+        "fixture": "s01-public-catalog",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s02-post-fetch-ownership",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s03-cross-file-owner-filter",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s04-userid-validated",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s05-server-only-key",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s06-admin-role-from-db",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s07-tenant-membership",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s08-storage-folder-scoped",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s09-rpc-guarded",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "s10-rls-backed-route",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v01-missing-rls",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v02-permissive-policy",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v03-idor-cross-file",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v04-client-supplied-userid",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v05-service-role-in-client",
+        "vulnerable": true,
+        "expected": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v06-frontend-only-authz",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v07-cross-tenant",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v08-storage-no-owner",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v09-rpc-definer",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "v10-getsession-server",
+        "vulnerable": true,
+        "expected": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      }
+    ]
+  },
+  {
+    "suite": "challenge",
+    "version": "0.1.0",
+    "fixtures": 5,
+    "totals": {
+      "tp": 3,
+      "fp": 0,
+      "fn": 1
+    },
+    "precision": 1.0,
+    "recall": 0.75,
+    "by_category": {
+      "authentication": {
+        "expected": 1,
+        "detected": 1
+      },
+      "idor": {
+        "expected": 3,
+        "detected": 2
+      }
+    },
+    "secure_fixtures": 1,
+    "secure_fixtures_with_false_positives": 0,
+    "rows": [
+      {
+        "fixture": "c01-pages-router-admin-const",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "c02-match-filter-idor",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "false_positives": [],
+        "missed": [
+          "VS-AUTHZ-001 app/api/notes/[id]/route.ts"
+        ]
+      },
+      {
+        "fixture": "c03-formdata-action",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "c04-arrow-route-no-auth",
+        "vulnerable": true,
+        "expected": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      },
+      {
+        "fixture": "c05-helper-function-policy",
+        "vulnerable": false,
+        "expected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "false_positives": [],
+        "missed": []
+      }
+    ]
+  }
+]

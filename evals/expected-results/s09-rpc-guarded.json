@@ -1,0 +1,6 @@
+{
+  "fixture": "s09-rpc-guarded",
+  "vulnerable": false,
+  "description": "Three SECURITY DEFINER functions: one checks auth.uid(), one is a trigger, one is revoked from client roles.",
+  "expected": []
+}

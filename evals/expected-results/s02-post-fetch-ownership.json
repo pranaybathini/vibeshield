@@ -1,0 +1,6 @@
+{
+  "fixture": "s02-post-fetch-ownership",
+  "vulnerable": false,
+  "description": "Same shape as the cross-file IDOR, but the route compares booking.user_id with the signed-in user before returning it.",
+  "expected": []
+}

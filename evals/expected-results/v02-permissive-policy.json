@@ -1,0 +1,11 @@
+{
+  "fixture": "v02-permissive-policy",
+  "vulnerable": true,
+  "description": "RLS is on, but the select policy only checks that the caller is signed in, so every user can read every note.",
+  "expected": [
+    {
+      "rule_id": "VS-RLS-002",
+      "file": "supabase/migrations/20260102000000_notes.sql"
+    }
+  ]
+}

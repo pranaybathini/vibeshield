@@ -1,0 +1,6 @@
+{
+  "fixture": "s03-cross-file-owner-filter",
+  "vulnerable": false,
+  "description": "A service-role lookup by client-supplied ID in another file, safe because the helper also filters by the session user's ID.",
+  "expected": []
+}

@@ -1,0 +1,12 @@
+{
+  "fixture": "c01-pages-router-admin-const",
+  "suite": "challenge",
+  "vulnerable": true,
+  "description": "Pages Router API route reads any note through an exported service-role singleton.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-001",
+      "file": "pages/api/notes/[id].ts"
+    }
+  ]
+}

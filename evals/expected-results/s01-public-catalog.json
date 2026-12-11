@@ -1,0 +1,6 @@
+{
+  "fixture": "s01-public-catalog",
+  "vulnerable": false,
+  "description": "A public catalogue policy using (true), and an unauthenticated webhook that writes with the service role after verifying the Stripe signature.",
+  "expected": []
+}

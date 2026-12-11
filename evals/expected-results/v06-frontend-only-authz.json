@@ -1,0 +1,11 @@
+{
+  "fixture": "v06-frontend-only-authz",
+  "vulnerable": true,
+  "description": "The delete button is hidden from non-admins, but the server action itself never checks who is calling.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTH-001",
+      "file": "app/admin/actions.ts"
+    }
+  ]
+}

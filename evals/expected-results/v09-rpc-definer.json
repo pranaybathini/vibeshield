@@ -1,0 +1,11 @@
+{
+  "fixture": "v09-rpc-definer",
+  "vulnerable": true,
+  "description": "A SECURITY DEFINER RPC moves credits between any two users without checking auth.uid().",
+  "expected": [
+    {
+      "rule_id": "VS-RPC-001",
+      "file": "supabase/migrations/20260102000000_wallets.sql"
+    }
+  ]
+}

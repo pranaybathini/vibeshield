@@ -1,0 +1,15 @@
+{
+  "fixture": "v10-getsession-server",
+  "vulnerable": true,
+  "description": "Middleware and a server page trust getSession(), which reads the cookie without verifying it, before a service-role query.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTH-002",
+      "file": "middleware.ts"
+    },
+    {
+      "rule_id": "VS-AUTH-002",
+      "file": "app/dashboard/billing/page.tsx"
+    }
+  ]
+}

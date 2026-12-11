@@ -1,0 +1,11 @@
+{
+  "fixture": "v08-storage-no-owner",
+  "vulnerable": true,
+  "description": "Uploads are folder-scoped, but any signed-in user can read every file in the private invoices bucket.",
+  "expected": [
+    {
+      "rule_id": "VS-STORAGE-001",
+      "file": "supabase/migrations/20260102000000_storage.sql"
+    }
+  ]
+}

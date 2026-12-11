@@ -1,0 +1,7 @@
+{
+  "fixture": "c05-helper-function-policy",
+  "suite": "challenge",
+  "vulnerable": false,
+  "description": "Tenant policy delegates to a SECURITY DEFINER helper that checks auth.uid().",
+  "expected": []
+}

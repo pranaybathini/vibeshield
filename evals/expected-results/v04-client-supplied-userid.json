@@ -1,0 +1,11 @@
+{
+  "fixture": "v04-client-supplied-userid",
+  "vulnerable": true,
+  "description": "Order history is filtered by a userId taken from the request body instead of the session.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-002",
+      "file": "app/api/orders/route.ts"
+    }
+  ]
+}

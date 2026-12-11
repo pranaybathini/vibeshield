@@ -1,0 +1,6 @@
+{
+  "fixture": "s05-server-only-key",
+  "vulnerable": false,
+  "description": "Service-role key only in a server-only module and a server variable; a hardcoded anon JWT that is public by design.",
+  "expected": []
+}

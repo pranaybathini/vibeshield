@@ -1,0 +1,6 @@
+{
+  "fixture": "s07-tenant-membership",
+  "vulnerable": false,
+  "description": "A service-role query by orgId from the URL, preceded by a membership check for the signed-in user.",
+  "expected": []
+}

@@ -1,0 +1,6 @@
+{
+  "fixture": "s10-rls-backed-route",
+  "vulnerable": false,
+  "description": "Looks like an IDOR (ID from the URL, no ownership check in code) but the route uses the user-scoped client and RLS is owner-scoped.",
+  "expected": []
+}

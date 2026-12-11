@@ -1,0 +1,6 @@
+{
+  "fixture": "s06-admin-role-from-db",
+  "vulnerable": false,
+  "description": "The UI hides the delete button from non-admins, and the server action also checks the admin role from the database.",
+  "expected": []
+}

@@ -1,0 +1,6 @@
+{
+  "fixture": "s08-storage-folder-scoped",
+  "vulnerable": false,
+  "description": "A private bucket scoped by folder name, plus a public avatars bucket readable by anyone on purpose.",
+  "expected": []
+}

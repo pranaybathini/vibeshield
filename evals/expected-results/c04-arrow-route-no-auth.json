@@ -1,0 +1,12 @@
+{
+  "fixture": "c04-arrow-route-no-auth",
+  "suite": "challenge",
+  "vulnerable": true,
+  "description": "Route handler exported as an arrow function deletes notes without authentication.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTH-001",
+      "file": "app/api/notes/route.ts"
+    }
+  ]
+}

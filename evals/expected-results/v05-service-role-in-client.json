@@ -1,0 +1,15 @@
+{
+  "fixture": "v05-service-role-in-client",
+  "vulnerable": true,
+  "description": "An admin screen builds a service-role client in the browser using a NEXT_PUBLIC_ variable.",
+  "expected": [
+    {
+      "rule_id": "VS-KEY-001",
+      "file": "app/admin/users/user-table.tsx"
+    },
+    {
+      "rule_id": "VS-KEY-001",
+      "file": ".env.example"
+    }
+  ]
+}

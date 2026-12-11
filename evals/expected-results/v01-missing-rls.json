@@ -1,0 +1,11 @@
+{
+  "fixture": "v01-missing-rls",
+  "vulnerable": true,
+  "description": "Invoices table is created without enabling RLS; the browser filters by user_id, which an attacker can drop.",
+  "expected": [
+    {
+      "rule_id": "VS-RLS-001",
+      "file": "supabase/migrations/20260102000000_invoices.sql"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "fixture": "s04-userid-validated",
+  "vulnerable": false,
+  "description": "The request body carries a userId, but the route rejects it unless it equals the session user.",
+  "expected": []
+}

@@ -1,0 +1,11 @@
+{
+  "fixture": "v03-idor-cross-file",
+  "vulnerable": true,
+  "description": "Route checks that a user is signed in, then a helper in another file loads any booking by ID with the service-role client.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-001",
+      "file": "app/api/bookings/[id]/route.ts"
+    }
+  ]
+}

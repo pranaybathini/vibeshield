@@ -1,0 +1,12 @@
+{
+  "fixture": "c02-match-filter-idor",
+  "suite": "challenge",
+  "vulnerable": true,
+  "description": "IDOR written with .match({ id }) on an inline admin client call.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-001",
+      "file": "app/api/notes/[id]/route.ts"
+    }
+  ]
+}

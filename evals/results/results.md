@@ -1,0 +1,88 @@
+# VibeShield evaluation results
+
+VibeShield 0.1.0, built-in checks only (no external scanners). Regenerate with `python3 evals/run_eval.py`.
+
+## Core suite
+
+Core suite: 10 vulnerable and 10 secure fixtures, written together with the checks.
+
+| Metric | Value |
+|---|---|
+| True positives | 12 |
+| False positives | 0 |
+| False negatives | 0 |
+| Precision | 1.000 |
+| Recall | 1.000 |
+| Secure fixtures with any false positive | 0 of 10 |
+
+### Coverage by category
+
+| Category | Expected | Detected |
+|---|---|---|
+| authentication | 3 | 3 |
+| cross-tenant | 1 | 1 |
+| identity | 1 | 1 |
+| idor | 1 | 1 |
+| rls | 2 | 2 |
+| rpc | 1 | 1 |
+| secrets | 2 | 2 |
+| storage | 1 | 1 |
+
+### Per fixture
+
+| Fixture | Type | Expected | TP | FP | FN | Notes |
+|---|---|---|---|---|---|---|
+| s01-public-catalog | secure | 0 | 0 | 0 | 0 | - |
+| s02-post-fetch-ownership | secure | 0 | 0 | 0 | 0 | - |
+| s03-cross-file-owner-filter | secure | 0 | 0 | 0 | 0 | - |
+| s04-userid-validated | secure | 0 | 0 | 0 | 0 | - |
+| s05-server-only-key | secure | 0 | 0 | 0 | 0 | - |
+| s06-admin-role-from-db | secure | 0 | 0 | 0 | 0 | - |
+| s07-tenant-membership | secure | 0 | 0 | 0 | 0 | - |
+| s08-storage-folder-scoped | secure | 0 | 0 | 0 | 0 | - |
+| s09-rpc-guarded | secure | 0 | 0 | 0 | 0 | - |
+| s10-rls-backed-route | secure | 0 | 0 | 0 | 0 | - |
+| v01-missing-rls | vulnerable | 1 | 1 | 0 | 0 | - |
+| v02-permissive-policy | vulnerable | 1 | 1 | 0 | 0 | - |
+| v03-idor-cross-file | vulnerable | 1 | 1 | 0 | 0 | - |
+| v04-client-supplied-userid | vulnerable | 1 | 1 | 0 | 0 | - |
+| v05-service-role-in-client | vulnerable | 2 | 2 | 0 | 0 | - |
+| v06-frontend-only-authz | vulnerable | 1 | 1 | 0 | 0 | - |
+| v07-cross-tenant | vulnerable | 1 | 1 | 0 | 0 | - |
+| v08-storage-no-owner | vulnerable | 1 | 1 | 0 | 0 | - |
+| v09-rpc-definer | vulnerable | 1 | 1 | 0 | 0 | - |
+| v10-getsession-server | vulnerable | 2 | 2 | 0 | 0 | - |
+
+## Challenge suite
+
+Challenge suite: fixtures written after the checks were frozen, using code shapes the core suite does not. Misses here are known gaps, kept on purpose.
+
+| Metric | Value |
+|---|---|
+| True positives | 3 |
+| False positives | 0 |
+| False negatives | 1 |
+| Precision | 1.000 |
+| Recall | 0.750 |
+| Secure fixtures with any false positive | 0 of 1 |
+
+### Coverage by category
+
+| Category | Expected | Detected |
+|---|---|---|
+| authentication | 1 | 1 |
+| idor | 3 | 2 |
+
+### Per fixture
+
+| Fixture | Type | Expected | TP | FP | FN | Notes |
+|---|---|---|---|---|---|---|
+| c01-pages-router-admin-const | vulnerable | 1 | 1 | 0 | 0 | - |
+| c02-match-filter-idor | vulnerable | 1 | 0 | 0 | 1 | missed: VS-AUTHZ-001 app/api/notes/[id]/route.ts |
+| c03-formdata-action | vulnerable | 1 | 1 | 0 | 0 | - |
+| c04-arrow-route-no-auth | vulnerable | 1 | 1 | 0 | 0 | - |
+| c05-helper-function-policy | secure | 0 | 0 | 0 | 0 | - |
+
+## How to read these numbers
+
+The core fixtures were written by the same author as the checks, so they measure whether the checks behave as designed and catch regressions. They are not an estimate of detection rates on real applications; the challenge suite is a first, small step toward that. Each secure fixture contains a pattern that looks risky but is protected (a public `using (true)` catalogue, a signature-verified webhook, a post-fetch ownership check, a SECURITY DEFINER trigger, and so on). New fixtures, especially ones that currently fail, are the most useful contribution to this project.

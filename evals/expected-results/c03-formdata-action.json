@@ -1,0 +1,12 @@
+{
+  "fixture": "c03-formdata-action",
+  "suite": "challenge",
+  "vulnerable": true,
+  "description": "Server action updates any note by an ID from form data.",
+  "expected": [
+    {
+      "rule_id": "VS-AUTHZ-001",
+      "file": "app/notes/actions.ts"
+    }
+  ]
+}
