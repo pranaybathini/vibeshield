@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - [Held-out tests](docs/held-out-tests.md): results of the triage tool and of agent reviews on two tests of code the checks were not built for, including the misses and false positives, linked from the README, the benchmark notes and the limitations page.
 
+### Changed
+
+- Shorter README in the layout of other agent skills: install, use, what it catches, how it works, how well it works. The full command list and sample report moved to [docs/usage.md](docs/usage.md), and the roadmap to [docs/roadmap.md](docs/roadmap.md).
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

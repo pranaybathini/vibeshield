@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vibeshield"
 version = "0.1.0"
-description = "The security auditor for AI-built software. Find the vulnerabilities your coding agent missed."
+description = "A security audit skill and scanner for AI-built Next.js + Supabase apps."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
