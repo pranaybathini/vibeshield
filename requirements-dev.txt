@@ -1,4 +1,4 @@
 # Development tools only. VibeShield itself has no runtime dependencies.
 ruff==0.17.7
-mypy==2.4.1
+mypy==2.5.0
 pip-audit==2.10.1
