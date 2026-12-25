@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- [Held-out tests](docs/held-out-tests.md): results of the triage tool and of agent reviews on two tests of code the checks were not built for, including the misses and false positives, linked from the README, the benchmark notes and the limitations page.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

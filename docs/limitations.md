@@ -26,9 +26,10 @@ VibeShield is a triage tool. Read this before relying on a clean result.
 
 - The core fixtures were written by the same author as the checks. Perfect scores there show the checks behave as designed; they do not estimate real-world detection rates.
 - The benchmark apps in `benchmark/` were written by the same author too, and stopped being a held-out set once a fix was made by studying their misses (see `benchmark/README.md`).
+- On two held-out tests of about 10,000 lines each, the triage tool alone found 19 and 10 of 36 planted vulnerabilities with 14 false positives each. Treat its output as candidates for the skill's review, not as results. See [held-out-tests.md](held-out-tests.md).
 - The challenge suite is small (5 fixtures) and the field suite (6 fixtures) reproduces shapes seen in real projects with original code. Both are far from a benchmark.
 - See [field-testing.md](field-testing.md) for how the tool did on real code before and after the fixes in this version.
-- The agent workflow in `SKILL.md` has not yet been measured with repeated agent runs; only the deterministic tool is covered by the evaluation.
+- The agent workflow in `SKILL.md` has been measured with one run per reviewer on the held-out tests, not with repeated runs, so the difference between reviewers there may be noise. Only the deterministic tool is covered by the automated evaluation.
 
 ## Agent compatibility
 

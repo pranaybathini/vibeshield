@@ -165,7 +165,19 @@ Fixture scores show the checks behave as designed and catch regressions; they ar
 
 ### Benchmark
 
-[`benchmark/`](benchmark/) holds three small original apps (an invoicing SaaS, a community board and an AI writing tool) with 18 planted vulnerabilities and 14 safe lookalikes, and a scorer that reads SARIF from any tool. VibeShield finds 18 of 18 with no false positives ([results](benchmark/RESULTS.md)). Read the [history](benchmark/README.md#history) before quoting that: the same author wrote the apps and the tool, and the last fix was found by studying the benchmark's misses. Other tools can be scored by dropping their SARIF into a folder and running `python3 benchmark/score.py --dir FOLDER`; none have been scored yet.
+[`benchmark/`](benchmark/) holds three small original apps (an invoicing SaaS, a community board and an AI writing tool) with 18 planted vulnerabilities and 14 safe lookalikes, and a scorer that reads SARIF from any tool. VibeShield finds 18 of 18 with no false positives ([results](benchmark/RESULTS.md)). Read the [history](benchmark/README.md#history) before quoting that: the same author wrote the apps and the tool, and the last fix was found by studying the benchmark's misses. Other tools can be scored by dropping their SARIF into a folder and running `python3 benchmark/score.py --dir FOLDER`. On a blind copy, a Supabase RLS checker found 2 of 18, and Claude found 17 of 18 with VibeShield, with another security skill and with no skill at all, so this benchmark is too small to tell agent reviews apart.
+
+### Held-out tests
+
+Two larger tests on code the checks were not built for, each with 36 planted vulnerabilities and 24 safe lookalikes, give a less flattering picture ([details](docs/held-out-tests.md)):
+
+| | Test A | Test B (fresh) |
+|---|---|---|
+| Triage tool alone | 19 of 36, 14 false positives | 10 of 36, 14 false positives |
+| Claude with no skill | 33 of 36, 3 false positives | 35 of 36, 0 false positives |
+| Claude with VibeShield | 34 of 36, 0 false positives | 36 of 36, 0 false positives |
+
+The triage tool is a starting point for the review, not the review. A strong model already finds most of these bugs; in one run per reviewer, the skill added one bug per test (a race in Test B) and removed false positives. What VibeShield mainly adds is a repeatable process: the same checks every time, a CI gate on new findings, a second opinion whose citations are checked, and verified SQL fixes.
 
 ## Limitations
 
@@ -173,6 +185,7 @@ Fixture scores show the checks behave as designed and catch regressions; they ar
 - Reads SQL migrations, not the live database; dashboard-only policies are invisible.
 - Mostly authorization, secrets, payments and abuse. XSS, SSRF and open redirects only in their common Next.js shapes; no injection or general business-logic checks. Race conditions (double-spending credits or coupons) are left to the skill's review step, not a rule.
 - Next.js + Supabase only.
+- On unfamiliar code the triage tool alone misses most bugs and raises false alarms; see [held-out tests](docs/held-out-tests.md).
 
 Read [docs/limitations.md](docs/limitations.md) before relying on a clean result.
 
@@ -182,7 +195,8 @@ Read [docs/limitations.md](docs/limitations.md) before relying on a clean result
 - A rule for check-then-act races on credits, coupons and stock, once it can be made precise enough.
 - Read `supabase/config.toml` (`verify_jwt`, exposed schemas) and SQL views.
 - Fixtures based on real, already-public and fixed vulnerabilities, with permission.
-- Measured runs of the full agent workflow, not only the triage tool.
+- More runs of the full agent workflow on held-out apps, including apps written by people, so the skill's lift can be measured with more than one run.
+- Fewer false alarms on unfamiliar code: point VS-AUTH-001 and VS-AUTHZ-001 at the vulnerable line instead of the function, and skip `getSession()` calls whose result does not decide access.
 - More stacks: Prisma/Drizzle on Postgres, Firebase.
 - An optional MCP server that wraps the same audit API.
 

@@ -114,7 +114,7 @@ difference.
 The apps, the ground truth and VibeShield were written by the same author, and
 the planted bugs are the kinds VibeShield was designed to look for. The
 numbers say how VibeShield behaves on code it was built for, not how it would
-do on real applications, and no other tools have been run here yet. Results
+do on real applications. On a blind copy (comments that named a bug removed), a Supabase RLS checker found 2 of 18 with 2 false positives, and three Claude reviews (with VibeShield, with another security skill, with no skill) each found 17 of 18 with none. The benchmark is too small and too easy to tell careful reviews apart; see [held-out tests](../docs/held-out-tests.md) for larger ones. Results
 from other tools, and new apps written by other people, are the most useful
 contributions.
 
